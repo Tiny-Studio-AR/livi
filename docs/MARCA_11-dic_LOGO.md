@@ -1,6 +1,6 @@
 # Marca Livi: símbolo y logo
 
-Fuente: `C:\Tiny studio\Logos\livi.ai` (mesas `livi-simbolo-1024`, `livi-simbolo-16`,
+Fuente: `livi.ai`, en los archivos de marca del estudio (mesas `livi-simbolo-1024`, `livi-simbolo-16`,
 `livi-logo-light`, `livi-logo-dark`; la capa "Livi grilla" tiene la construcción).
 
 ## Archivos

@@ -10,18 +10,33 @@
   <a href="README.es.md">Leer en español</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Tiny-Studio-AR/livi/actions/workflows/ci.yml"><img src="https://github.com/Tiny-Studio-AR/livi/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0FA968" alt="Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-16161D" alt="Windows 10 | 11">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/livi-en-dark.png">
+    <img src="docs/screenshots/livi-en-light.png" alt="Livi with six files in the list: each row says what will happen to it, and the column on the right asks what to do and how." width="880">
+  </picture>
+</p>
+
 ## What it does
 
-Drop files, pick what to do, see the result, done. Everything is saved next to
-the original, with what was done in its name (`-compressed`, `-joined`). The
-original is never touched.
+Drop files, pick what to do, see the result, done. Each file says what will
+happen to it before you run anything. New files are saved next to the original,
+or in a folder you choose, with what was done in their name (`-compressed`,
+`-joined`). The original is never touched.
 
 **Images**
 
 - **Compress** with presets for WhatsApp, email and the web, or just make the
   file lighter and keep everything else. **Adjust** lets you choose format,
   quality and size. Nothing heavier than the original is ever saved.
-- **Convert** between JPG, PNG, WebP and AVIF.
+- **Convert** between JPG, PNG, WebP and AVIF, or turn each image into its own
+  PDF.
 - **Resize** many at once by their longest side, with ready-made sizes or your
   own.
 - Opens JPG, PNG, WebP, AVIF, JFIF, BMP, GIF and TIFF, and HEIC photos from
@@ -29,11 +44,10 @@ original is never touched.
 
 **PDF**
 
-- **Pages.** See the pages, drag to reorder them, rotate one or all of them,
-  remove single pages and save a new PDF.
+- **Edit pages.** See the pages, drag to reorder them, rotate one or all of
+  them, remove single pages and save a new PDF.
 - **Join** PDFs and images into one PDF, in the order of the list and with the
-  name you choose, or
-  **split** a PDF into one file per page.
+  name you choose, or **split** a PDF into one file per page.
 - **Compress** by recompressing the photos inside. Text stays sharp.
 - **Convert** each page to JPG or PNG, or the text to Markdown.
 
@@ -50,7 +64,8 @@ original is never touched.
   Compress with Livi: they get lighter right away, keeping format and size.
 - **Open with Livi.** Right click a PDF, an image or a text file in File Explorer,
   then Open with → Livi. If Livi is already open, the files join the list.
-- **Light and dark.** Follows Windows.
+- **Your way.** Spanish or English, light or dark. Livi follows Windows unless
+  you choose otherwise in Settings.
 
 ## Privacy
 
@@ -106,8 +121,9 @@ powershell -File scripts/build-msix.ps1
 
 The project is Tauri 2 with React and TypeScript. The engine (images, PDF,
 Markdown, jobs, files opened from Explorer) lives in `src-tauri/src`. PDF
-thumbnails and page images come from the PDF reader built into Windows. The interface follows
-atomic design in `src/ui`, and the window lives in `src/windows`.
+thumbnails and page images come from the PDF reader built into Windows. The
+interface follows atomic design in `src/ui`, and the window lives in
+`src/windows`.
 
 ## Contributing
 

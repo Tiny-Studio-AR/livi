@@ -10,18 +10,33 @@
   <a href="README.md">Read in English</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Tiny-Studio-AR/livi/actions/workflows/ci.yml"><img src="https://github.com/Tiny-Studio-AR/livi/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0FA968" alt="Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-16161D" alt="Windows 10 | 11">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/livi-es-dark.png">
+    <img src="docs/screenshots/livi-es-light.png" alt="Livi con seis archivos en la lista: cada fila dice qué le va a pasar y la columna de la derecha pregunta qué hacer y cómo." width="880">
+  </picture>
+</p>
+
 ## Qué hace
 
-Arrastrás archivos, elegís qué hacer, ves el resultado y listo. Todo se guarda
-al lado del original, con lo que se le hizo en el nombre (`-comprimido`,
-`-unido`). El original no se toca nunca.
+Arrastrás archivos, elegís qué hacer, ves el resultado y listo. Cada archivo
+dice qué le va a pasar antes de que hagas nada. Lo nuevo se guarda al lado del
+original, o en la carpeta que elijas, con lo que se le hizo en el nombre
+(`-comprimido`, `-unido`). El original no se toca nunca.
 
 **Imágenes**
 
 - **Comprimir** con preajustes para WhatsApp, mail y la web, o solo bajarles el
   peso sin cambiar nada más. Con **Ajustar** elegís formato, calidad y tamaño.
   Nunca se guarda algo más pesado que el original.
-- **Convertir** entre JPG, PNG, WebP y AVIF.
+- **Convertir** entre JPG, PNG, WebP y AVIF, o pasar cada imagen a su propio
+  PDF.
 - **Cambiar el tamaño** de muchas a la vez según su lado mayor, con medidas
   listas o una a medida.
 - Abre JPG, PNG, WebP, AVIF, JFIF, BMP, GIF y TIFF, y las fotos HEIC del
@@ -29,11 +44,10 @@ al lado del original, con lo que se le hizo en el nombre (`-comprimido`,
 
 **PDF**
 
-- **Páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una o
-  todas, sacar páginas sueltas y guardar un PDF nuevo.
+- **Editar páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una
+  o todas, sacar páginas sueltas y guardar un PDF nuevo.
 - **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista y con el
-  nombre que elijas, o
-  **separar** un PDF en un archivo por página.
+  nombre que elijas, o **separar** un PDF en un archivo por página.
 - **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.
 - **Convertir** cada página a JPG o PNG, o el texto a Markdown.
 
@@ -51,7 +65,8 @@ al lado del original, con lo que se le hizo en el nombre (`-comprimido`,
 - **Abrir con Livi.** Clic derecho sobre un PDF, una imagen o un texto en el
   Explorador, Abrir con → Livi. Si Livi ya está abierta, los archivos se suman a
   la lista.
-- **Claro y oscuro.** Sigue a Windows.
+- **A tu manera.** En español o en inglés, claro u oscuro. Livi sigue a
+  Windows salvo que elijas otra cosa en Configuración.
 
 ## Privacidad
 
