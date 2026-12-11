@@ -299,6 +299,7 @@ const es = {
   'custom.side.range': 'Entre {min} y {max} px',
   'plan.shrink.either': 'Sale en {a} o en {b}, lo que pese menos',
   percent: '{n} %',
+  'error.codec.store': 'Buscarla en Microsoft Store',
 }
 
 export type MessageKey = keyof typeof es
@@ -596,6 +597,7 @@ const en: Record<MessageKey, string> = {
   'custom.side.range': 'From {min} to {max} px',
   'plan.shrink.either': 'Saved as {a} or {b}, whichever is lighter',
   percent: '{n}%',
+  'error.codec.store': 'Find it in Microsoft Store',
 }
 
 const messages = { es, en }

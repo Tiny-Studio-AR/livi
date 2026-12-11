@@ -350,7 +350,7 @@ export const GoalPanel = ({
       {/* Mientras corre una tarea, las opciones quedan quietas. */}
       <fieldset
         disabled={running}
-        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-3.5 pb-6 [scrollbar-gutter:stable]"
+        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-3.5 pb-4 [scrollbar-gutter:stable]"
       >
         <Step number={2} title={t('step.goal')}>
           <ChoiceList

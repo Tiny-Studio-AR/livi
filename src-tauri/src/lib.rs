@@ -11,6 +11,24 @@ mod preview;
 mod store;
 mod winimage;
 
+use tauri::Manager;
+
+/// En una pantalla más baja que la ventana de siempre, la ventana se achica a lo que
+/// entra: si no, el botón queda debajo de la barra de tareas.
+fn fit(window: &tauri::WebviewWindow) {
+    let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
+        return;
+    };
+    let room = monitor.work_area().size;
+    if size.width <= room.width && size.height <= room.height {
+        return;
+    }
+    let fitted = tauri::PhysicalSize::new(size.width.min(room.width), size.height.min(room.height));
+    if window.set_size(fitted).is_ok() {
+        let _ = window.center();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
@@ -32,6 +50,12 @@ pub fn run() {
             &args, &cwd,
         )))
         .manage(jobs::Cancelled::default())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                fit(&window);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
             clipboard::clipboard_files,

@@ -1,6 +1,8 @@
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
-import { FileText, FolderOpen, GripVertical, Image, Type, X } from 'lucide-react'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { ArrowUpRight, FileText, FolderOpen, GripVertical, Image, Type, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { codecStore } from '@/lib/codecs'
 import type { FileKind } from '@/lib/ipc'
 import { useT } from '@/lib/i18n'
 import type { JobError, JobStatus } from '@/lib/jobs'
@@ -108,7 +110,8 @@ export const FileRow = ({
       style={drag?.style}
       {...drag?.row}
       className={cn(
-        'group relative flex min-h-12 items-center gap-3 border-b border-line bg-canvas px-5 py-2',
+        // En una ventana muy ancha la fila no se estira: el nombre y su peso quedan cerca.
+        'group relative flex min-h-12 items-center gap-3 border-b border-line bg-canvas py-2 pr-[max(1.25rem,calc(100%-64rem))] pl-5',
         drag?.dragging && 'z-10 shadow-float',
       )}
     >
@@ -150,7 +153,22 @@ export const FileRow = ({
             </span>
           </Tooltip>
           {failure ? (
-            <span className="text-[13px] text-pretty text-danger">{failure}</span>
+            <span className="text-[13px] text-pretty text-danger">
+              {failure}
+              {error === 'codec' && (
+                <a
+                  href={codecStore(name)}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    openUrl(codecStore(name))
+                  }}
+                  className="ml-1.5 inline-flex items-center gap-0.5 rounded-[4px] whitespace-nowrap text-text underline underline-offset-2"
+                >
+                  {t('error.codec.store')}
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </a>
+              )}
+            </span>
           ) : output ? (
             <Tooltip content={output.name}>
               <span className="flex min-w-0 gap-1 text-[13px] text-text-muted">
