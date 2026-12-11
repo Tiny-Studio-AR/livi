@@ -15,5 +15,8 @@
 - See the pages of a PDF, drag to reorder them, turn or remove single pages and
   save the result as a new PDF. Thumbnails come from the PDF reader built into
   Windows.
+- Turn PDFs and text files into Markdown: headings by text size, paragraphs,
+  lists and two-column pages in reading order. Headers and page numbers that
+  repeat are left out. Text files saved by Notepad keep their accents.
 - Open JFIF, BMP, GIF and TIFF images too. Formats Livi cannot write come out
   as PNG.

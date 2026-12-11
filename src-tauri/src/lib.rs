@@ -2,6 +2,7 @@ mod files;
 mod images;
 mod jobs;
 mod launch;
+mod markdown;
 mod pdf;
 mod preview;
 mod store;
@@ -28,6 +29,7 @@ pub fn run() {
             jobs::process_pdfs,
             jobs::merge_pdfs,
             jobs::edit_pdf,
+            jobs::to_markdown,
             preview::pdf_pages,
             preview::pdf_thumbnail,
             launch::launch_files,

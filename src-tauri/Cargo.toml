@@ -25,6 +25,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 oxipng = { version = "10.2.1", default-features = false, features = ["parallel"] }
 webp = { version = "0.3.1", default-features = false }
 lopdf = { version = "0.48", default-features = false }
+encoding_rs = "0.8"
 
 [profile.release]
 codegen-units = 1

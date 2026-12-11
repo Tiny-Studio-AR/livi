@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::images::{self, ImageOptions};
+use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
@@ -26,6 +27,8 @@ pub enum JobError {
     Write,
     /// PDF con contraseña.
     Locked,
+    /// PDF sin texto que leer, por ejemplo escaneado.
+    NoText,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -254,6 +257,42 @@ pub async fn edit_pdf(path: String, pages: Vec<PageEdit>) -> Result<EditedPdf, J
     })
     .await
     .map_err(|_| JobError::Write)?
+}
+
+/// PDF o texto a Markdown, al lado del original. Un `.md` ya está en Markdown.
+fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
+    let input_path = Path::new(path);
+    let extension = input_path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if extension == "md" {
+        return Ok(None);
+    }
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    let out = if extension == "pdf" {
+        markdown::pdf_to_markdown(&input)?
+    } else {
+        markdown::text_to_markdown(&markdown::decode_text(&input))
+    };
+    let target = save_beside(input_path, "md", out.as_bytes())?;
+    Ok(Some(Saved {
+        path: target,
+        bytes: Some(out.len() as u64),
+    }))
+}
+
+#[tauri::command]
+pub async fn to_markdown(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        for_each_parallel(&paths, |path| {
+            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
+            let result = markdown_one(path);
+            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
+        });
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

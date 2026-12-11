@@ -8,12 +8,12 @@ import { formatBytes } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { defaultChoice, optionsFor, type ImageAction, type ImageChoice } from '@/lib/imageActions'
 import { launchFiles, type FileKind } from '@/lib/ipc'
-import { mergePdfs, processImages, processPdfs } from '@/lib/jobs'
+import { mergePdfs, processImages, processPdfs, toMarkdown } from '@/lib/jobs'
 import { defaultPdfChoice, type PdfAction, type PdfChoice } from '@/lib/pdfActions'
 import { findUpdate } from '@/lib/update'
 import { Button, Segmented, Select } from '@/ui/atoms'
 import { Credit, DropZone, OptionField, UpdateBar } from '@/ui/molecules'
-import { FileList, ImagePanel, PageGrid, PdfPanel } from '@/ui/organisms'
+import { FileList, ImagePanel, PageGrid, PdfPanel, TextPanel } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
@@ -111,9 +111,15 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const pdfs = files.filter((file) => file.kind === 'pdf')
   // Con dos o más PDF lo más probable es unirlos; con uno, ver sus páginas.
   const pdfChoice = pdfChoices[pdfAction ?? (pdfs.length >= 2 ? 'merge' : 'pages')]
-  const both = images.length > 0 && pdfs.length > 0
+  const texts = files.filter((file) => file.kind === 'text')
+  const byKind: Record<FileKind, number> = {
+    image: images.length,
+    pdf: pdfs.length,
+    text: texts.length,
+  }
+  const kinds = (['image', 'pdf', 'text'] as const).filter((kind) => byKind[kind] > 0)
   const mode: FileKind | null =
-    both && pickedMode ? pickedMode : images.length ? 'image' : pdfs.length ? 'pdf' : null
+    pickedMode && byKind[pickedMode] > 0 ? pickedMode : (kinds[0] ?? null)
   const editing = mode === 'pdf' && pdfChoice.action === 'pages'
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const pages = usePdfPages(editing && pagesFile ? pagesFile.path : null)
@@ -124,25 +130,24 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const runPdf = () => {
     setRanPdf(pdfChoice.action)
     const start =
-      pdfChoice.action === 'merge'
-        ? mergePdfs
-        : processPdfs(
-            pdfChoice.action === 'rotate'
-              ? { kind: 'rotate', turn: pdfChoice.turn }
-              : { kind: 'split' },
-          )
+      pdfChoice.action === 'markdown'
+        ? toMarkdown
+        : pdfChoice.action === 'merge'
+          ? mergePdfs
+          : processPdfs(
+              pdfChoice.action === 'rotate'
+                ? { kind: 'rotate', turn: pdfChoice.turn }
+                : { kind: 'split' },
+            )
     queue.run('pdf', start)
   }
 
-  const modeField: ReactNode = both && (
+  const modeField: ReactNode = kinds.length > 1 && (
     <OptionField label={t('mode.label')}>
       <Segmented
         label={t('mode.label')}
         value={mode ?? 'image'}
-        options={[
-          { value: 'image', label: t('mode.image', images.length) },
-          { value: 'pdf', label: t('mode.pdf', pdfs.length) },
-        ]}
+        options={kinds.map((kind) => ({ value: kind, label: t(`mode.${kind}`, byKind[kind]) }))}
         onValueChange={pickMode}
       />
     </OptionField>
@@ -152,6 +157,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     if (ranPdf === 'merge' && firstOutput)
       return t('result.merged', firstOutput.split(/[\\/]/).pop() ?? '')
     if (ranPdf === 'split') return t('result.split')
+    if (ranPdf === 'markdown') return t('result.markdown')
     return t('result.same')
   }
   const imageResult = () =>
@@ -194,7 +200,9 @@ export const MainWindow = ({ locale }: { locale: string }) => {
           : t('result.failed.many', failed)
         : lastKind === 'pdf'
           ? pdfResult()
-          : imageResult()
+          : lastKind === 'text'
+            ? t('result.markdown')
+            : imageResult()
       : skipped === 1
         ? t('files.skipped.one')
         : skipped > 1
@@ -248,6 +256,14 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             after={pdfField}
             status={editing ? pagesStatus() : undefined}
             onRun={editing ? pages.save : runPdf}
+          />
+        ) : mode === 'text' ? (
+          <TextPanel
+            before={modeField}
+            count={texts.length}
+            running={running}
+            progress={progress}
+            onRun={() => queue.run('text', toMarkdown)}
           />
         ) : null
       }

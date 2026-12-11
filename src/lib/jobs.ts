@@ -6,7 +6,7 @@ import type { PdfTurn } from '@/lib/pdfActions'
 
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
-export type JobError = 'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'locked'
+export type JobError = 'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'locked' | 'notext'
 
 export type JobProgress = {
   jobId: number
@@ -39,6 +39,9 @@ export const processPdfs =
   (operation: PdfOperation): JobStart =>
   (jobId, paths) =>
     invoke('process_pdfs', { jobId, paths, operation })
+
+/** PDF o texto a Markdown, un .md al lado de cada archivo. */
+export const toMarkdown: JobStart = (jobId, paths) => invoke('to_markdown', { jobId, paths })
 
 export const mergePdfs: JobStart = (jobId, paths) => invoke('merge_pdfs', { jobId, paths })
 
