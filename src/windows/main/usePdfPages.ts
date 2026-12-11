@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react'
 import type { JobError } from '@/lib/jobs'
 import {
   editPdf,
@@ -17,6 +17,8 @@ const thumbWidth = () => Math.min(600, Math.round(240 * (window.devicePixelRatio
 const BATCH = 8
 /** Ancho de la página en grande: se lee bien a ventana completa. */
 const LARGE_WIDTH = 1600
+/** Cuántos cambios se pueden deshacer. */
+const HISTORY = 50
 
 type Loader = {
   path: string
@@ -36,6 +38,8 @@ export const usePdfPages = (path: string | null, suffix: string) => {
   // Las páginas elegidas para girar o sacar juntas, y la última, para elegir un tramo.
   const [selected, setSelected] = useState<string[]>([])
   const lastPicked = useRef<string | null>(null)
+  // Cómo estaban las páginas antes de cada cambio, para deshacer de a uno.
+  const [history, setHistory] = useState<PageItem[][]>([])
   const [result, setResult] = useState<EditedPdf | { error: JobError } | null>(null)
   // El PDF que está a la vista: un guardado que termina tarde no pisa a otro.
   const current = useRef(path)
@@ -50,6 +54,7 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     setFailed(false)
     setResult(null)
     setSelected([])
+    setHistory([])
     lastPicked.current = null
     if (!path) return
     const session: Loader = { path, wanted: new Set(), asked: new Set(), urls: [], busy: false }
@@ -99,29 +104,40 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     })()
   }, [])
 
-  const turn = useCallback((id: string) => {
+  /** Todo cambio en las páginas pasa por acá: deja de valer lo guardado y se puede deshacer. */
+  const change = (next: SetStateAction<PageItem[]>) => {
     setResult(null)
-    setItems((current) =>
+    setHistory((past) => [...past, items].slice(-HISTORY))
+    setItems(next)
+  }
+
+  const undo = () => {
+    const before = history[history.length - 1]
+    if (!before) return
+    setResult(null)
+    setHistory((past) => past.slice(0, -1))
+    setItems(before)
+  }
+
+  const turn = (id: string) =>
+    change((current) =>
       current.map((item) =>
         item.id === id ? { ...item, rotate: (item.rotate + 90) % 360 } : item,
       ),
     )
-  }, [])
 
-  const toggle = useCallback((id: string) => {
-    setResult(null)
-    setItems((current) =>
+  const toggle = (id: string) =>
+    change((current) =>
       current.map((item) => (item.id === id ? { ...item, removed: !item.removed } : item)),
     )
-  }, [])
 
   /** Gira un cuarto de vuelta todas las páginas que quedan. */
-  const turnAll = useCallback(() => {
-    setResult(null)
-    setItems((current) =>
+  const turnAll = () =>
+    change((current) =>
       current.map((item) => (item.removed ? item : { ...item, rotate: (item.rotate + 90) % 360 })),
     )
-  }, [])
+
+  const selectAll = () => setSelected(items.filter((item) => !item.removed).map((item) => item.id))
 
   /** Elige o deja de elegir una página. Con `range`, todas desde la última elegida. */
   const select = (id: string, range: boolean) => {
@@ -144,8 +160,7 @@ export const usePdfPages = (path: string | null, suffix: string) => {
   }, [])
 
   const turnSelected = () => {
-    setResult(null)
-    setItems((current) =>
+    change((current) =>
       current.map((item) =>
         selected.includes(item.id) && !item.removed
           ? { ...item, rotate: (item.rotate + 90) % 360 }
@@ -156,8 +171,7 @@ export const usePdfPages = (path: string | null, suffix: string) => {
 
   /** Saca las elegidas o, con `keep`, todas las demás. */
   const removeSelected = (keep = false) => {
-    setResult(null)
-    setItems((current) =>
+    change((current) =>
       current.map((item) => ({
         ...item,
         removed: keep ? !selected.includes(item.id) : selected.includes(item.id) || item.removed,
@@ -166,15 +180,14 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     unselect()
   }
 
-  const reset = useCallback(() => {
+  const reset = () => {
     setSelected([])
-    setResult(null)
-    setItems((current) =>
+    change((current) =>
       [...current]
         .sort((a, b) => a.index - b.index)
         .map((item) => ({ ...item, rotate: 0, removed: false })),
     )
-  }, [])
+  }
 
   const kept: PageEdit[] = items
     .filter((item) => !item.removed)
@@ -202,18 +215,13 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     [path],
   )
 
-  const move: typeof setItems = (next) => {
-    setResult(null)
-    setItems(next)
-  }
-
   return {
     sizes,
     thumbs,
     need,
     loadLarge,
     items,
-    move,
+    move: change,
     failed,
     kept,
     changed,
@@ -221,7 +229,9 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     result,
     selected,
     select,
+    selectAll,
     unselect,
+    undo,
     turnSelected,
     removeSelected,
     turn,

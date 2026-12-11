@@ -1,5 +1,5 @@
 import type { Goal, Settings } from '@/lib/goals'
-import { compressPresets } from '@/lib/goals'
+import { compressOptions, sideOf } from '@/lib/goals'
 import type { Translate } from '@/lib/i18n'
 import type { FileKind } from '@/lib/ipc'
 import { joinFiles, processImages, processPdfs, toMarkdown, type JobStart } from '@/lib/jobs'
@@ -19,22 +19,24 @@ const pdfConvert = (to: Settings['pdfTo'], t: Translate): JobStart => {
 }
 
 /** Las tareas de cada objetivo. Páginas no está: se guarda desde su propia vista.
- * Los archivos nuevos llevan en el nombre lo que se les hizo, en el idioma de la app. */
+ * Los archivos nuevos llevan en el nombre lo que se les hizo, en el idioma de la app;
+ * el PDF de juntar puede llevar uno propio (`joinName`). */
 export const stepsFor = (
   goal: Exclude<Goal, 'pages'>,
   settings: Settings,
   t: Translate,
+  joinName?: string,
 ): Step[] => {
   switch (goal) {
     case 'shrink': {
       const name = t('name.shrink')
       return [
-        [['image'], processImages(compressPresets[settings.preset], name, true)],
+        [['image'], processImages(compressOptions(settings), name, true)],
         [['pdf'], processPdfs({ kind: 'compress', level: settings.level }, name)],
       ]
     }
     case 'join':
-      return [[['image', 'pdf'], joinFiles(t('name.join'))]]
+      return [[['image', 'pdf'], joinFiles(t('name.join'), joinName)]]
     case 'convert': {
       const name = t('name.convert')
       const options = { format: settings.format, quality: 85, maxSide: null }
@@ -45,8 +47,9 @@ export const stepsFor = (
       ]
     }
     case 'resize': {
-      const options = { format: null, quality: 90, maxSide: settings.side }
-      return [[['image'], processImages(options, `${settings.side}px`)]]
+      const side = sideOf(settings)
+      const options = { format: null, quality: 90, maxSide: side }
+      return [[['image'], processImages(options, `${side}px`)]]
     }
   }
 }

@@ -61,3 +61,17 @@
   and then compress without looking for them.
 - A file Livi cannot open is named in a notice above the list.
 - Larger text across the app.
+- Open HEIC photos and AVIF images, through the image extensions that come with
+  Windows. If one is missing, the file says which.
+- Adjust: choose the format, the quality and the size by hand when compressing,
+  and type your own size when resizing.
+- Name the PDF when joining; each row shows its place in it.
+- Livi remembers what you chose last time.
+- Shortcuts: Ctrl+O to add, Ctrl+V to paste files copied in File Explorer,
+  Ctrl+Enter to run. In Pages: Ctrl+A, Del and Ctrl+Z.
+- How it works, in the footer: four lines and the shortcuts.
+- Livi asks before dropping page changes that were not saved, says when a file
+  was already in the list, and suggests a stronger option when compressing
+  saved little.
+- The installer from GitHub adds Open with and Compress with Livi to File
+  Explorer too.

@@ -10,6 +10,9 @@ const blank = { status: undefined, outputPath: null, bytesAfter: null, error: nu
 export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [skipped, setSkipped] = useState<string[]>([])
+  const [repeated, setRepeated] = useState<string[]>([])
+  const latest = useRef(files)
+  latest.current = files
   const [running, setRunning] = useState(false)
   const [cancelled, setCancelled] = useState(false)
   const jobId = useRef(0)
@@ -40,7 +43,9 @@ export const useFileQueue = () => {
   const add = useCallback(async (paths: string[]) => {
     if (!paths.length) return
     const result = await inspectFiles(paths)
+    const known = new Set(latest.current.map((file) => file.path))
     setSkipped(result.skipped)
+    setRepeated(result.files.filter((file) => known.has(file.path)).map((file) => file.name))
     setFiles((current) => {
       const known = new Set(current.map((file) => file.path))
       return [...current, ...result.files.filter((file) => !known.has(file.path))]
@@ -54,10 +59,14 @@ export const useFileQueue = () => {
   const clear = useCallback(() => {
     setFiles([])
     setSkipped([])
+    setRepeated([])
     setCancelled(false)
   }, [])
 
-  const dismissSkipped = useCallback(() => setSkipped([]), [])
+  const dismissNotice = useCallback(() => {
+    setSkipped([])
+    setRepeated([])
+  }, [])
 
   /** Cambia la lista por otros archivos: seguir trabajando con lo que se acaba de guardar. */
   const replace = useCallback(
@@ -91,23 +100,28 @@ export const useFileQueue = () => {
   }, [])
 
   /** Corre las tareas una atrás de la otra, cada una sobre los archivos de sus tipos
-   * y en el orden de la lista. El resumen las cuenta a todas juntas. */
+   * y en el orden de la lista. El resumen las cuenta a todas juntas. Con `only`, toca
+   * nada más que esos archivos y el resto conserva su resultado. */
   const run = useCallback(
-    async (...steps: Step[]) => {
+    async (steps: Step[], only?: Set<string>) => {
       const plan = steps
         .map(([kinds, start]) => ({
           start,
-          paths: files.filter((file) => kinds.includes(file.kind)).map((file) => file.path),
+          paths: files
+            .filter((file) => kinds.includes(file.kind) && (only?.has(file.path) ?? true))
+            .map((file) => file.path),
         }))
         .filter((step) => step.paths.length)
       if (!plan.length) return
       const targets = new Set(plan.flatMap((step) => step.paths))
       setFiles((current) =>
-        current.map((file) => ({
-          ...file,
-          ...blank,
-          status: targets.has(file.path) ? ('waiting' as const) : undefined,
-        })),
+        current.map((file) =>
+          targets.has(file.path)
+            ? { ...file, ...blank, status: 'waiting' as const }
+            : only
+              ? file
+              : { ...file, ...blank },
+        ),
       )
       stopped.current = false
       setCancelled(false)
@@ -145,6 +159,7 @@ export const useFileQueue = () => {
   return {
     files,
     skipped,
+    repeated,
     running,
     cancelled: cancelled && !running,
     progress: { done, total },
@@ -155,7 +170,7 @@ export const useFileQueue = () => {
     add,
     remove,
     clear,
-    dismissSkipped,
+    dismissNotice,
     replace,
     move,
     cancel,

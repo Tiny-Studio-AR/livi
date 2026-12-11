@@ -1,0 +1,40 @@
+import { AlertDialog } from 'radix-ui'
+import { useT } from '@/lib/i18n'
+import { Button } from '@/ui/atoms'
+
+type DiscardDialogProps = {
+  /** El PDF con páginas cambiadas y sin guardar; sin nombre, está cerrado. */
+  name: string | null
+  onKeep: () => void
+  onDiscard: () => void
+}
+
+/** Antes de perder lo hecho en Páginas: vaciar la lista, quitar el PDF o cambiarla por otra. */
+export const DiscardDialog = ({ name, onKeep, onDiscard }: DiscardDialogProps) => {
+  const t = useT()
+  return (
+    <AlertDialog.Root open={name !== null} onOpenChange={(open) => !open && onKeep()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
+        <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-panel border border-line bg-canvas p-5 shadow-float outline-none">
+          <AlertDialog.Title className="m-0 text-[15px] font-medium text-balance text-text">
+            {t('discard.title')}
+          </AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 mb-5 text-[14px] text-pretty break-words text-text-soft">
+            {t('discard.body', name ?? '')}
+          </AlertDialog.Description>
+          <div className="flex justify-end gap-2">
+            <AlertDialog.Cancel asChild>
+              <Button>{t('discard.keep')}</Button>
+            </AlertDialog.Cancel>
+            <AlertDialog.Action asChild>
+              <Button variant="primary" onClick={onDiscard}>
+                {t('discard.confirm')}
+              </Button>
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  )
+}

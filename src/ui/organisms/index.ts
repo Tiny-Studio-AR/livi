@@ -1,5 +1,7 @@
 export { FileList } from './FileList'
 export { ActionPanel } from './ActionPanel'
+export { DiscardDialog } from './DiscardDialog'
 export { GoalPanel } from './GoalPanel'
+export { HelpDialog } from './HelpDialog'
 export { PageGrid } from './PageGrid'
 export { PagePreview } from './PagePreview'

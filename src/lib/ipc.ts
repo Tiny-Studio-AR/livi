@@ -21,3 +21,6 @@ export const inspectFiles = (paths: string[]) => invoke<Inspection>('inspect_fil
 export type Launch = { files: string[]; compress: boolean }
 
 export const launchFiles = () => invoke<Launch>('launch_files')
+
+/** Los archivos copiados en el Explorador, para pegarlos en la lista. */
+export const clipboardFiles = () => invoke<string[]>('clipboard_files')

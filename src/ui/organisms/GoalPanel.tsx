@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
 import {
   canRun,
+  compressOptions,
   formatLabel,
   formats,
   levels,
   pdfTargets,
   presets,
+  qualityRange,
+  sideOf,
   sides,
   touches,
   type Counts,
@@ -15,11 +18,15 @@ import {
 } from '@/lib/goals'
 import { useT, type Translate } from '@/lib/i18n'
 import type { FileKind } from '@/lib/ipc'
-import { Segmented } from '@/ui/atoms'
-import { OptionField } from '@/ui/molecules'
+import type { ImageFormat } from '@/lib/jobs'
+import { Segmented, Select, Slider, TextField } from '@/ui/atoms'
+import { OptionField, PixelField } from '@/ui/molecules'
 import { ActionPanel, type ActionResult } from './ActionPanel'
 
 const kinds: FileKind[] = ['image', 'pdf', 'text']
+
+/** Hay imágenes en un formato que Livi abre pero no escribe, y en qué salen. */
+export type Turns = { png: boolean; jpg: boolean }
 
 /** "2 imágenes y 1 PDF": los archivos que el objetivo va a tocar. */
 const naming = (goal: Goal, counts: Counts, t: Translate) => {
@@ -33,18 +40,16 @@ const naming = (goal: Goal, counts: Counts, t: Translate) => {
 }
 
 /** Qué va a pasar, en palabras, con lo elegido. */
-const describe = (
-  goal: Goal,
-  counts: Counts,
-  settings: Settings,
-  turnsPng: boolean,
-  t: Translate,
-) => {
+const describe = (goal: Goal, counts: Counts, settings: Settings, turns: Turns, t: Translate) => {
   const parts: string[] = []
+  const turned = () => {
+    if (turns.png) parts.push(t('describe.asPng'))
+    if (turns.jpg) parts.push(t('describe.asJpg'))
+  }
   switch (goal) {
     case 'shrink':
       if (counts.image) parts.push(t(`describe.preset.${settings.preset}`))
-      if (counts.image && settings.preset === 'weight' && turnsPng) parts.push(t('describe.asPng'))
+      if (counts.image && compressOptions(settings).format === null) turned()
       if (counts.pdf) parts.push(t(`describe.level.${settings.level}`))
       parts.push(t('describe.keep'))
       break
@@ -62,8 +67,8 @@ const describe = (
       if (parts.length === 1) parts.push(t('describe.keep'))
       break
     case 'resize':
-      parts.push(t('describe.resize', settings.side))
-      if (turnsPng) parts.push(t('describe.asPng'))
+      parts.push(t('describe.resize', sideOf(settings)))
+      turned()
       parts.push(t('describe.keep'))
       break
     case 'pages':
@@ -78,8 +83,9 @@ type GoalPanelProps = {
   goal: Goal
   counts: Counts
   settings: Settings
-  /** Hay imágenes en un formato que Livi abre pero no escribe. */
-  turnsPng: boolean
+  turns: Turns
+  /** El nombre del PDF al juntar: lo escrito y el que lleva si no se escribe nada. */
+  join: { name: string; fallback: string; onName: (name: string) => void }
   running: boolean
   progress: { done: number; total: number }
   /** Páginas trae su propio resumen, su estado y el selector de PDF. */
@@ -98,7 +104,8 @@ export const GoalPanel = ({
   goal,
   counts,
   settings,
-  turnsPng,
+  turns,
+  join,
   running,
   progress,
   pages,
@@ -115,11 +122,14 @@ export const GoalPanel = ({
     : ready
       ? t(`run.${goal}`, naming(goal, counts, t))
       : t(`goal.${goal}`)
+  const { custom } = settings
+  const setCustom = (next: Partial<Settings['custom']>) =>
+    onSettings({ ...settings, custom: { ...custom, ...next } })
 
   return (
     <ActionPanel
       label={t('goal.label')}
-      summary={pages ? pages.summary : describe(goal, counts, settings, turnsPng, t)}
+      summary={pages ? pages.summary : describe(goal, counts, settings, turns, t)}
       runLabel={runLabel}
       running={running}
       progress={pages ? undefined : progress}
@@ -148,6 +158,49 @@ export const GoalPanel = ({
                 options={presets.map((preset) => ({ value: preset, label: t(`preset.${preset}`) }))}
                 onValueChange={(preset) => onSettings({ ...settings, preset })}
               />
+            </OptionField>
+          )}
+          {goal === 'shrink' && counts.image > 0 && settings.preset === 'custom' && (
+            <OptionField label={t('field.custom')}>
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="w-44 shrink-0">
+                  <Select<ImageFormat | 'same'>
+                    label={t('custom.format')}
+                    value={custom.format ?? 'same'}
+                    options={[
+                      { value: 'same', label: t('custom.sameFormat') },
+                      ...formats.map((format) => ({ value: format, label: formatLabel(format) })),
+                    ]}
+                    onValueChange={(format) =>
+                      setCustom({ format: format === 'same' ? null : format })
+                    }
+                  />
+                </div>
+                {/* PNG no pierde calidad: no hay nada que regular. */}
+                <div className="flex min-w-0 flex-1 items-center gap-3 text-[13px] text-text-muted">
+                  <span className="shrink-0">{t('custom.quality')}</span>
+                  <Slider
+                    label={t('custom.quality')}
+                    value={custom.quality}
+                    min={qualityRange.min}
+                    max={qualityRange.max}
+                    step={5}
+                    disabled={custom.format === 'png'}
+                    onValueChange={(quality) => setCustom({ quality })}
+                  />
+                  <span className="w-6 shrink-0 text-right text-text tabular-nums">
+                    {custom.format === 'png' ? 100 : custom.quality}
+                  </span>
+                </div>
+                <PixelField
+                  className="w-40 shrink-0"
+                  label={t('custom.side')}
+                  placeholder={t('custom.side')}
+                  optional
+                  value={custom.maxSide}
+                  onValueChange={(maxSide) => setCustom({ maxSide })}
+                />
+              </div>
             </OptionField>
           )}
           {goal === 'shrink' && counts.pdf > 0 && (
@@ -180,13 +233,44 @@ export const GoalPanel = ({
               />
             </OptionField>
           )}
+          {goal === 'join' && ready && (
+            <OptionField label={t('field.name')}>
+              <TextField
+                className="max-w-md"
+                label={t('field.name')}
+                value={join.name}
+                placeholder={join.fallback}
+                unit=".pdf"
+                maxLength={120}
+                onValueChange={join.onName}
+              />
+            </OptionField>
+          )}
           {goal === 'resize' && (
             <OptionField label={t('field.size')}>
               <Segmented
                 label={t('field.size')}
                 value={String(settings.side)}
-                options={sides.map((side) => ({ value: String(side), label: t(`size.${side}`) }))}
-                onValueChange={(side) => onSettings({ ...settings, side: Number(side) as Side })}
+                options={[...sides, 'custom' as const].map((side) => ({
+                  value: String(side),
+                  label: t(`size.${side}`),
+                }))}
+                onValueChange={(side) =>
+                  onSettings({
+                    ...settings,
+                    side: side === 'custom' ? side : (Number(side) as Side),
+                  })
+                }
+              />
+            </OptionField>
+          )}
+          {goal === 'resize' && settings.side === 'custom' && (
+            <OptionField label={t('custom.side')}>
+              <PixelField
+                className="w-40"
+                label={t('custom.side')}
+                value={settings.customSide}
+                onValueChange={(side) => side && onSettings({ ...settings, customSide: side })}
               />
             </OptionField>
           )}

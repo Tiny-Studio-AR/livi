@@ -48,8 +48,13 @@ tauri-plugin-updater = "2"
 windows = { version = "0.62", features = [
   "ApplicationModel",
   "Data_Pdf",
+  "Foundation",
+  "Graphics_Imaging",
   "Storage_Streams",
+  "Win32_Foundation",
   "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_UI_Shell",
 ] }
 
 # La DLL del menú del Explorador vive al lado y comparte el lockfile.

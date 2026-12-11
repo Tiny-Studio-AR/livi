@@ -8,6 +8,7 @@ use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, 
 use serde::Deserialize;
 
 use crate::jobs::JobError;
+use crate::winimage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -65,20 +66,52 @@ pub struct Decoded {
     pub upright: bool,
 }
 
-pub fn decode(input: &[u8]) -> Result<Decoded, JobError> {
+/// Una imagen abierta y derecha, la haya leído la librería o Windows.
+struct Opened {
+    image: DynamicImage,
+    source: Option<Format>,
+    /// En qué se guarda cuando el formato de origen no se escribe: una foto HEIC
+    /// va a JPG; BMP, GIF y TIFF, a PNG.
+    fallback: Format,
+    upright: bool,
+    icc: Option<Vec<u8>>,
+}
+
+fn open(input: &[u8]) -> Result<Opened, JobError> {
+    if let Some(container) = winimage::sniff(input) {
+        return Ok(Opened {
+            image: winimage::decode(input)?,
+            source: container.format(),
+            fallback: Format::Jpg,
+            // Windows la entrega ya girada y en sRGB: los bytes del original no se reusan.
+            upright: false,
+            icc: None,
+        });
+    }
     let reader = ImageReader::new(Cursor::new(input))
         .with_guessed_format()
         .map_err(|_| JobError::Read)?;
     let detected = reader.format().ok_or(JobError::Unsupported)?;
-    let source = Format::from_image_format(detected);
     let mut decoder = reader.into_decoder().map_err(|_| JobError::Unsupported)?;
     let orientation = decoder.orientation().map_err(|_| JobError::Decode)?;
+    let icc = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| JobError::Decode)?;
     image.apply_orientation(orientation);
-    Ok(Decoded {
+    Ok(Opened {
         image,
-        source,
+        source: Format::from_image_format(detected),
+        fallback: Format::Png,
         upright: orientation == image::metadata::Orientation::NoTransforms,
+        icc,
+    })
+}
+
+pub fn decode(input: &[u8]) -> Result<Decoded, JobError> {
+    let opened = open(input)?;
+    Ok(Decoded {
+        image: opened.image,
+        source: opened.source,
+        upright: opened.upright,
     })
 }
 
@@ -129,17 +162,13 @@ fn webp_with_icc(webp: &[u8], icc: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError> {
-    let reader = ImageReader::new(Cursor::new(input))
-        .with_guessed_format()
-        .map_err(|_| JobError::Read)?;
-    let detected = reader.format().ok_or(JobError::Unsupported)?;
-    // BMP, GIF y TIFF se abren pero no se escriben: si no se elige formato, salen en PNG.
-    let source = Format::from_image_format(detected);
-    let mut decoder = reader.into_decoder().map_err(|_| JobError::Unsupported)?;
-    let orientation = decoder.orientation().map_err(|_| JobError::Decode)?;
-    let icc = decoder.icc_profile().ok().flatten();
-    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| JobError::Decode)?;
-    image.apply_orientation(orientation);
+    let Opened {
+        mut image,
+        source,
+        fallback,
+        icc,
+        ..
+    } = open(input)?;
 
     let resized = match options.max_side {
         Some(max) if image.width().max(image.height()) > max => {
@@ -149,7 +178,7 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
         _ => false,
     };
 
-    let format = options.format.or(source).unwrap_or(Format::Png);
+    let format = options.format.or(source).unwrap_or(fallback);
     let profile = icc.as_deref().and_then(|icc| rgb_profile(icc, &image));
     let bytes = encode(&image, format, options.quality.clamp(1, 100), profile)?;
     Ok(Encoded {
@@ -244,6 +273,24 @@ mod tests {
     fn dimensions(bytes: &[u8]) -> (u32, u32) {
         let image = image::load_from_memory(bytes).unwrap();
         (image.width(), image.height())
+    }
+
+    /// Depende de la extensión AV1 de Windows: donde falta, alcanza con que lo diga.
+    #[test]
+    fn an_avif_opens_again_or_says_what_is_missing() {
+        let avif = ImageOptions {
+            format: Some(Format::Avif),
+            quality: 80,
+            max_side: None,
+        };
+        let saved = process(&png(64, 32, 255), &avif).unwrap();
+        match open(&saved.bytes) {
+            Ok(opened) => {
+                assert_eq!((opened.image.width(), opened.image.height()), (64, 32));
+                assert_eq!(opened.source, Some(Format::Avif));
+            }
+            Err(error) => assert_eq!(error, JobError::Codec),
+        }
     }
 
     #[test]

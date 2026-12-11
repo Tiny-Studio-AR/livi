@@ -1,3 +1,4 @@
+mod clipboard;
 mod convert;
 mod files;
 mod images;
@@ -7,6 +8,7 @@ mod markdown;
 mod pdf;
 mod preview;
 mod store;
+mod winimage;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,6 +29,7 @@ pub fn run() {
         .manage(jobs::Cancelled::default())
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
+            clipboard::clipboard_files,
             jobs::process_images,
             jobs::process_pdfs,
             jobs::join_files,

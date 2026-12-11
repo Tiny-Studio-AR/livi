@@ -4,7 +4,8 @@ import type { FileInfo } from '@/lib/ipc'
 
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
-export type JobError = 'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'locked' | 'notext'
+export type JobError =
+  'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'codec' | 'locked' | 'notext'
 
 export type JobProgress = {
   jobId: number
@@ -62,11 +63,12 @@ export const toMarkdown =
   (jobId, paths) =>
     invoke('to_markdown', { jobId, paths, suffix })
 
-/** PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página. */
+/** PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página.
+ * Con `name` el PDF lleva ese nombre en vez del nombre del primer archivo. */
 export const joinFiles =
-  (suffix: string): JobStart =>
+  (suffix: string, name?: string): JobStart =>
   (jobId, paths) =>
-    invoke('join_files', { jobId, paths, suffix })
+    invoke('join_files', { jobId, paths, suffix, name: name?.trim() || null })
 
 /** Los archivos que todavía no empezaron no se procesan. */
 export const cancelJob = (jobId: number) => invoke<void>('cancel_job', { jobId })

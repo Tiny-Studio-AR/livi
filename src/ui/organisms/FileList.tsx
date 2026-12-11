@@ -27,6 +27,8 @@ type FileListProps = {
   locked: boolean
   /** Si lo que se eligió hacer toca a los archivos de ese tipo. */
   active: (kind: FileKind) => boolean
+  /** Las filas llevan su lugar en el PDF: el orden es parte del resultado. */
+  numbered?: boolean
   onMove: (from: string, to: string) => void
   onReveal: (path: string) => void
   onRemove: (path: string) => void
@@ -37,9 +39,10 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 /** Las filas solo suben y bajan. */
 const vertical: Modifier = ({ transform }) => ({ ...transform, x: 0 })
 
-type SortableFileProps = Omit<FileListProps, 'files' | 'onMove'> & {
+type SortableFileProps = Omit<FileListProps, 'files' | 'onMove' | 'numbered'> & {
   file: FileEntry
   sortable: boolean
+  order?: number | null
 }
 
 const SortableFile = ({
@@ -48,6 +51,7 @@ const SortableFile = ({
   locked,
   active,
   sortable,
+  order,
   onReveal,
   onRemove,
 }: SortableFileProps) => {
@@ -84,6 +88,7 @@ const SortableFile = ({
       error={file.error}
       locked={locked}
       dimmed={!active(file.kind) && !file.status}
+      order={order}
       drag={
         sortable
           ? {
@@ -103,8 +108,14 @@ const SortableFile = ({
 }
 
 /** La cola. El orden de las filas es el orden en que se unen los PDF y las imágenes. */
-export const FileList = ({ files, onMove, ...row }: FileListProps) => {
+export const FileList = ({ files, onMove, numbered, ...row }: FileListProps) => {
   const t = useT()
+  const joined = files.filter((file) => row.active(file.kind))
+  const orderOf = (file: FileEntry) => {
+    if (!numbered || joined.length < 2) return undefined
+    const place = joined.indexOf(file)
+    return place < 0 ? null : place + 1
+  }
   const sensors = useSensors(
     // Un poco de recorrido antes de arrastrar, para que los clics sigan siendo clics.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -129,7 +140,13 @@ export const FileList = ({ files, onMove, ...row }: FileListProps) => {
       >
         <ul className="m-0 list-none p-0">
           {files.map((file) => (
-            <SortableFile key={file.path} file={file} sortable={files.length > 1} {...row} />
+            <SortableFile
+              key={file.path}
+              file={file}
+              sortable={files.length > 1}
+              order={orderOf(file)}
+              {...row}
+            />
           ))}
         </ul>
       </SortableContext>

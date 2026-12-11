@@ -41,6 +41,8 @@ pub enum JobError {
     Decode,
     Encode,
     Write,
+    /// A Windows le falta la extensión para abrir esa imagen (HEIC, AVIF).
+    Codec,
     /// PDF con contraseña.
     Locked,
     /// PDF sin texto que leer, por ejemplo escaneado.
@@ -134,15 +136,40 @@ pub fn candidate(input: &Path, suffix: &str, extension: &str, attempt: u32) -> P
     input.with_file_name(name)
 }
 
-/// Crea el archivo de salida sin pisar nada, aunque dos hilos elijan el mismo nombre.
+/// Un nombre escrito por la persona, sin lo que Windows no acepta en un archivo.
+fn stem_of(raw: &str) -> Option<String> {
+    let clean: String = raw
+        .chars()
+        .filter(|letter| !letter.is_control() && !r#"\/:*?"<>|"#.contains(*letter))
+        .collect();
+    let clean = clean.trim().trim_end_matches('.').trim_end();
+    let clean = match clean.len().checked_sub(4) {
+        Some(cut) if clean.is_char_boundary(cut) && clean[cut..].eq_ignore_ascii_case(".pdf") => {
+            clean[..cut].trim_end()
+        }
+        _ => clean,
+    };
+    let clean: String = clean.chars().take(120).collect();
+    (!clean.is_empty()).then_some(clean)
+}
+
 fn save_beside(
     input: &Path,
     suffix: &str,
     extension: &str,
     bytes: &[u8],
 ) -> Result<PathBuf, JobError> {
+    save_new(
+        |attempt| candidate(input, suffix, extension, attempt),
+        bytes,
+    )
+}
+
+/// Crea el archivo de salida sin pisar nada, aunque dos hilos elijan el mismo nombre.
+/// `target_of` da el nombre para cada intento.
+fn save_new(target_of: impl Fn(u32) -> PathBuf, bytes: &[u8]) -> Result<PathBuf, JobError> {
     for attempt in 1..1000 {
-        let target = candidate(input, suffix, extension, attempt);
+        let target = target_of(attempt);
         match OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -353,11 +380,13 @@ fn pdf_one(
 /// Junta varios archivos en uno: unir PDF, imágenes a PDF.
 type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
 
-/// Junta varios archivos en un PDF al lado del primero.
+/// Junta varios archivos en un PDF al lado del primero. Con `name` lleva ese
+/// nombre; si no, el del primero con el sufijo.
 fn combine_all(
     paths: &[String],
     combine: Combine,
     suffix: &str,
+    name: Option<&str>,
     stop: Stop,
 ) -> Result<PathBuf, JobError> {
     let inputs = paths
@@ -369,7 +398,18 @@ fn combine_all(
         return Err(JobError::Cancelled);
     }
     let first = Path::new(paths.first().ok_or(JobError::Read)?);
-    save_beside(first, suffix, "pdf", &out)
+    match name.and_then(stem_of) {
+        Some(stem) => save_new(
+            |attempt| {
+                first.with_file_name(match attempt {
+                    1 => format!("{stem}.pdf"),
+                    n => format!("{stem}-{n}.pdf"),
+                })
+            },
+            &out,
+        ),
+        None => save_beside(first, suffix, "pdf", &out),
+    }
 }
 
 /// Corre `work` sobre cada archivo y le avisa a la ventana cómo le fue.
@@ -504,8 +544,9 @@ pub async fn join_files(
     job_id: u32,
     paths: Vec<String>,
     suffix: String,
+    name: Option<String>,
 ) -> Result<(), String> {
-    combine_job(app, job_id, paths, convert::join, suffix_of(&suffix)).await
+    combine_job(app, job_id, paths, convert::join, suffix_of(&suffix), name).await
 }
 
 /// Cada archivo recibe el mismo resultado: el PDF que salió de juntarlos.
@@ -515,13 +556,18 @@ async fn combine_job(
     paths: Vec<String>,
     combine: Combine,
     suffix: String,
+    name: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         for path in &paths {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
         }
         let cancelled = app.state::<Cancelled>();
-        let result = guarded(|| combine_all(&paths, combine, &suffix, &|| cancelled.is(job_id)));
+        let result = guarded(|| {
+            combine_all(&paths, combine, &suffix, name.as_deref(), &|| {
+                cancelled.is(job_id)
+            })
+        });
         if result
             .as_ref()
             .is_err_and(|error| *error == JobError::Cancelled)
@@ -557,6 +603,35 @@ mod tests {
             candidate(input, "comprimido", "webp", 3),
             Path::new("C:/fotos/viaje-comprimido-3.webp")
         );
+    }
+
+    #[test]
+    fn a_joined_pdf_takes_the_typed_name_without_overwriting() {
+        let folder = std::env::temp_dir().join(format!("livi-nombre-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let first = folder.join("escaneo.pdf");
+        fs::write(&first, b"uno").unwrap();
+        let paths = [first.to_string_lossy().into_owned()];
+        let combine: Combine = |inputs| Ok(inputs.concat());
+        let join = |name| combine_all(&paths, combine, "unido", name, &|| false).unwrap();
+
+        assert_eq!(join(Some("Contrato")), folder.join("Contrato.pdf"));
+        assert_eq!(join(Some("Contrato")), folder.join("Contrato-2.pdf"));
+        assert_eq!(join(Some(" / ")), folder.join("escaneo-unido.pdf"));
+        assert_eq!(join(None), folder.join("escaneo-unido-2.pdf"));
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_typed_name_loses_what_windows_rejects() {
+        assert_eq!(
+            stem_of("  Contrato: Pérez/2026.pdf "),
+            Some("Contrato Pérez2026".into())
+        );
+        assert_eq!(stem_of("Informe final.PDF"), Some("Informe final".into()));
+        assert_eq!(stem_of("año.."), Some("año".into()));
+        assert_eq!(stem_of(" ?? "), None);
+        assert_eq!(stem_of(""), None);
     }
 
     #[test]

@@ -53,6 +53,9 @@
               <uap:FileType>.jpeg</uap:FileType>
               <uap:FileType>.png</uap:FileType>
               <uap:FileType>.webp</uap:FileType>
+              <uap:FileType>.avif</uap:FileType>
+              <uap:FileType>.heic</uap:FileType>
+              <uap:FileType>.heif</uap:FileType>
               <uap:FileType>.jfif</uap:FileType>
               <uap:FileType>.jpe</uap:FileType>
               <uap:FileType>.bmp</uap:FileType>
@@ -80,6 +83,15 @@
               <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
             </desktop5:ItemType>
             <desktop5:ItemType Type=".webp">
+              <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".avif">
+              <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".heic">
+              <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".heif">
               <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
             </desktop5:ItemType>
             <desktop5:ItemType Type=".jfif">

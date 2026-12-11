@@ -20,8 +20,11 @@ usuario ("Comprimir", "Guardar"), nunca de sí misma.
 - Un solo flujo: arrastrás archivos, elegís qué hacer, ves el antes y el
   después con el peso, y guardás.
 - Preajustes antes que opciones: "Para WhatsApp", "Para mail", "Para la web".
-  Lo fino queda detrás de "Ajustar".
-- El original no se toca: el resultado se guarda al lado, con otro nombre.
+  Lo fino queda detrás de "Ajustar": formato, calidad y tamaño a mano.
+- Se elige qué se quiere lograr (comprimir, juntar, cambiar formato, cambiar
+  tamaño, páginas) y Livi hace lo que corresponde con cada tipo de archivo.
+- El original no se toca: el resultado se guarda al lado, con lo que se le
+  hizo en el nombre ("-comprimido", "-unido").
 - Local de verdad: la app no manda archivos ni datos de uso a ningún lado.
 - Discreta: un solo color de acento, el verde de la marca, para lo activo.
 - Honesta: lo que sale imperfecto se dice (PDF con tablas a Markdown).
@@ -31,11 +34,12 @@ usuario ("Comprimir", "Guardar"), nunca de sí misma.
 **Versión 1**
 
 - Imágenes: comprimir, convertir entre JPG, PNG, WebP y AVIF, cambiar el
-  tamaño de muchas a la vez.
+  tamaño de muchas a la vez. Abre también HEIC, JFIF, BMP, GIF y TIFF.
 - PDF: unir, separar o sacar páginas, reordenar con miniaturas, rotar,
   imágenes a PDF, PDF a imágenes, y una compresión simple.
 - Markdown: TXT y PDF con texto a `.md`.
-- Clic derecho en el Explorador, declarado en el paquete.
+- Clic derecho en el Explorador: declarado en el paquete de la Store y
+  escrito por el instalador en la versión de GitHub.
 
 **Versión 2:** compresión fina de PDF, quitar el fondo sin internet, PDF
 escaneado a texto.

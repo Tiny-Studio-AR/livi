@@ -56,6 +56,8 @@ type FileRowProps = {
   locked: boolean
   /** La acción elegida no toca este archivo. */
   dimmed?: boolean
+  /** El lugar que ocupa en el PDF al juntar. `null`: la lista va numerada, este archivo no entra. */
+  order?: number | null
   drag?: RowDrag
   onReveal?: () => void
   onRemove: () => void
@@ -71,6 +73,7 @@ export const FileRow = ({
   error,
   locked,
   dimmed,
+  order,
   drag,
   onReveal,
   onRemove,
@@ -123,6 +126,11 @@ export const FileRow = ({
           (status === 'waiting' || dimmed) && 'opacity-50',
         )}
       >
+        {order !== undefined && (
+          <span className="w-5 shrink-0 text-right text-[13px] text-text-muted tabular-nums">
+            {order}
+          </span>
+        )}
         <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 text-[14px] text-text" title={path}>

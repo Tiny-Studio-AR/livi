@@ -19,17 +19,20 @@ original is never touched.
 **Images**
 
 - **Compress** with presets for WhatsApp, email and the web, or just make the
-  file lighter and keep everything else. Nothing heavier than the original is
-  ever saved.
+  file lighter and keep everything else. **Adjust** lets you choose format,
+  quality and size. Nothing heavier than the original is ever saved.
 - **Convert** between JPG, PNG, WebP and AVIF.
-- **Resize** many at once by their longest side.
-- Opens JPG, PNG, WebP, JFIF, BMP, GIF and TIFF.
+- **Resize** many at once by their longest side, with ready-made sizes or your
+  own.
+- Opens JPG, PNG, WebP, AVIF, JFIF, BMP, GIF and TIFF, and HEIC photos from
+  phones. HEIC and AVIF open through the Windows image extensions.
 
 **PDF**
 
 - **Pages.** See the pages, drag to reorder them, rotate one or all of them,
   remove single pages and save a new PDF.
-- **Join** PDFs and images into one PDF, in the order of the list, or
+- **Join** PDFs and images into one PDF, in the order of the list and with the
+  name you choose, or
   **split** a PDF into one file per page.
 - **Compress** by recompressing the photos inside. Text stays sharp.
 - **Convert** each page to JPG or PNG, or the text to Markdown.

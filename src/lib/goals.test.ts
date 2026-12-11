@@ -1,7 +1,15 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canRun, goalsFor, touches } from './goals.ts'
+import {
+  canRun,
+  compressOptions,
+  defaultSettings,
+  goalsFor,
+  restore,
+  sideOf,
+  touches,
+} from './goals.ts'
 
 const counts = (image: number, pdf: number, text: number) => ({ image, pdf, text })
 
@@ -26,4 +34,29 @@ test('un texto no se comprime ni se junta, pero sí cambia de formato', () => {
   assert.equal(touches('shrink', 'text'), false)
   assert.equal(touches('join', 'text'), false)
   assert.equal(touches('convert', 'text'), true)
+})
+
+test('lo guardado de otra versión o roto vuelve a lo de siempre, dato por dato', () => {
+  assert.deepEqual(restore(null), defaultSettings)
+  assert.deepEqual(restore('whatsapp'), defaultSettings)
+  const kept = restore({
+    preset: 'custom',
+    level: 'ultra',
+    custom: { format: 'webp', quality: 5, maxSide: 1200 },
+    side: 'custom',
+    customSide: 99999,
+  })
+  assert.equal(kept.preset, 'custom')
+  assert.equal(kept.level, defaultSettings.level)
+  assert.deepEqual(kept.custom, { format: 'webp', quality: 80, maxSide: 1200 })
+  assert.equal(kept.side, 'custom')
+  assert.equal(kept.customSide, defaultSettings.customSide)
+})
+
+test('Ajustar usa lo elegido a mano; los preajustes, lo suyo', () => {
+  const custom = { format: 'avif' as const, quality: 55, maxSide: 900 }
+  assert.deepEqual(compressOptions({ ...defaultSettings, preset: 'custom', custom }), custom)
+  assert.equal(compressOptions({ ...defaultSettings, custom }).format, 'jpg')
+  assert.equal(sideOf({ ...defaultSettings, side: 'custom', customSide: 2400 }), 2400)
+  assert.equal(sideOf(defaultSettings), 1920)
 })

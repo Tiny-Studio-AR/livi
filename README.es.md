@@ -19,16 +19,20 @@ al lado del original, con lo que se le hizo en el nombre (`-comprimido`,
 **Imágenes**
 
 - **Comprimir** con preajustes para WhatsApp, mail y la web, o solo bajarles el
-  peso sin cambiar nada más. Nunca se guarda algo más pesado que el original.
+  peso sin cambiar nada más. Con **Ajustar** elegís formato, calidad y tamaño.
+  Nunca se guarda algo más pesado que el original.
 - **Convertir** entre JPG, PNG, WebP y AVIF.
-- **Cambiar el tamaño** de muchas a la vez según su lado mayor.
-- Abre JPG, PNG, WebP, JFIF, BMP, GIF y TIFF.
+- **Cambiar el tamaño** de muchas a la vez según su lado mayor, con medidas
+  listas o una a medida.
+- Abre JPG, PNG, WebP, AVIF, JFIF, BMP, GIF y TIFF, y las fotos HEIC del
+  celular. HEIC y AVIF se abren con las extensiones de imagen de Windows.
 
 **PDF**
 
 - **Páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una o
   todas, sacar páginas sueltas y guardar un PDF nuevo.
-- **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista, o
+- **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista y con el
+  nombre que elijas, o
   **separar** un PDF en un archivo por página.
 - **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.
 - **Convertir** cada página a JPG o PNG, o el texto a Markdown.
