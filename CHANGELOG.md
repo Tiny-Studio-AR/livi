@@ -10,3 +10,7 @@
 - Results are saved next to the original with `-livi` in the name. Originals
   are never overwritten.
 - Open PDF, images and text from File Explorer with Open with → Livi.
+- Merge PDFs in the order of the list, split them into one file per page, or
+  rotate every page.
+- Open JFIF, BMP, GIF and TIFF images too. Formats Livi cannot write come out
+  as PNG.

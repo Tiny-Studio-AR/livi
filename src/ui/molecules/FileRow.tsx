@@ -19,7 +19,9 @@ type FileRowProps = {
   kind: FileKind
   size: string
   status?: JobStatus
-  output?: { name: string; size: string; ratio: number }
+  /** Sin 
+atio no se muestra la diferencia de peso (unir, separar, rotar). */
+  output?: { name: string; size?: string; ratio?: number }
   error?: JobError | null
   locked: boolean
   onReveal?: () => void
@@ -49,10 +51,16 @@ export const FileRow = ({
         {size}
       </span>
     )
-  } else if (status === 'done' && output) {
+  } else if (status === 'done' && output?.size && output.ratio != null) {
     result = <SizeChange before={size} after={output.size} ratio={output.ratio} />
+  } else if (status === 'done') {
+    result = <span className="text-[12px] text-positive">{t('result.done')}</span>
   } else if (status === 'unchanged') {
-    result = <span className="text-[12px] text-text-muted">{t('result.unchanged')}</span>
+    result = (
+      <span className="text-[12px] text-text-muted">
+        {t(kind === 'pdf' ? 'result.onePage' : 'result.unchanged')}
+      </span>
+    )
   } else if (status === 'error' && error) {
     result = (
       <span className="block truncate text-[12px] text-danger" title={t(`error.${error}`)}>

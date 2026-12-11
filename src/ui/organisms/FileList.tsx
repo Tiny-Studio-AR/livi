@@ -16,14 +16,16 @@ export const FileList = ({ files, locale, locked, onReveal, onRemove }: FileList
   <ul className="m-0 list-none p-0">
     {files.map((file) => {
       const outputPath = file.outputPath
-      const output =
-        outputPath && file.bytesAfter != null
-          ? {
-              name: baseName(outputPath),
-              size: formatBytes(file.bytesAfter, locale),
-              ratio: file.bytes > 0 ? file.bytesAfter / file.bytes : 1,
-            }
-          : undefined
+      const after = file.bytesAfter
+      // La diferencia de peso solo dice algo en imágenes.
+      const weighed = file.kind === 'image' && after != null
+      const output = outputPath
+        ? {
+            name: baseName(outputPath),
+            size: weighed ? formatBytes(after, locale) : undefined,
+            ratio: weighed && file.bytes > 0 ? after / file.bytes : undefined,
+          }
+        : undefined
       return (
         <FileRow
           key={file.path}

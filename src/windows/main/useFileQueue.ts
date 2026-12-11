@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ImageOptions } from '@/lib/imageActions'
-import { inspectFiles } from '@/lib/ipc'
-import { isFinished, onJobProgress, processImages, type FileEntry } from '@/lib/jobs'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { inspectFiles, type FileKind } from '@/lib/ipc'
+import { isFinished, onJobProgress, type FileEntry, type JobStart } from '@/lib/jobs'
 
 export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [skipped, setSkipped] = useState(0)
   const [running, setRunning] = useState(false)
+  const [lastKind, setLastKind] = useState<FileKind | null>(null)
   const jobId = useRef(0)
 
   useEffect(() => {
@@ -48,13 +48,29 @@ export const useFileQueue = () => {
   const clear = useCallback(() => {
     setFiles([])
     setSkipped(0)
+    setLastKind(null)
   }, [])
 
-  const images = useMemo(() => files.filter((file) => file.kind === 'image'), [files])
+  /** Olvida los resultados: se llama cuando cambia lo que se quiere hacer. */
+  const forget = useCallback(() => {
+    setLastKind(null)
+    setFiles((current) =>
+      current.some((file) => file.status)
+        ? current.map((file) => ({
+            ...file,
+            status: undefined,
+            outputPath: null,
+            bytesAfter: null,
+            error: null,
+          }))
+        : current,
+    )
+  }, [])
 
-  const runImages = useCallback(
-    async (options: ImageOptions) => {
-      const paths = images.map((file) => file.path)
+  /** Corre una tarea sobre todos los archivos de un tipo, en el orden de la lista. */
+  const run = useCallback(
+    async (kind: FileKind, start: JobStart) => {
+      const paths = files.filter((file) => file.kind === kind).map((file) => file.path)
       if (!paths.length) return
       jobId.current += 1
       const targets = new Set(paths)
@@ -65,17 +81,20 @@ export const useFileQueue = () => {
             : file,
         ),
       )
+      setLastKind(kind)
       setRunning(true)
       try {
-        await processImages(jobId.current, paths, options)
+        await start(jobId.current, paths)
       } finally {
         setRunning(false)
       }
     },
-    [images],
+    [files],
   )
 
-  const finished = images.filter((file) => isFinished(file.status))
+  const targets = lastKind ? files.filter((file) => file.kind === lastKind) : []
+  const finished = targets.filter((file) => isFinished(file.status))
+  const failed = finished.filter((file) => file.status === 'error').length
   const saved = finished.reduce(
     (sum, file) =>
       file.status === 'done' && file.bytesAfter != null ? sum + file.bytes - file.bytesAfter : sum,
@@ -84,15 +103,18 @@ export const useFileQueue = () => {
 
   return {
     files,
-    images,
     skipped,
     running,
-    progress: { done: finished.length, total: images.length },
+    lastKind,
+    progress: { done: finished.length, total: targets.length },
     saved,
+    failed,
     hasResults: !running && finished.length > 0,
+    firstOutput: targets.find((file) => file.outputPath)?.outputPath ?? null,
     add,
     remove,
     clear,
-    runImages,
+    forget,
+    run,
   }
 }

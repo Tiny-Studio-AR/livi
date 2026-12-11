@@ -13,7 +13,9 @@ pub enum FileKind {
 pub fn kind_of(path: &Path) -> Option<FileKind> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
-        "jpg" | "jpeg" | "png" | "webp" => Some(FileKind::Image),
+        "jpg" | "jpeg" | "jfif" | "jpe" | "png" | "webp" | "bmp" | "gif" | "tif" | "tiff" => {
+            Some(FileKind::Image)
+        }
         "pdf" => Some(FileKind::Pdf),
         "txt" | "md" => Some(FileKind::Text),
         _ => None,
@@ -68,6 +70,7 @@ mod tests {
     #[test]
     fn kind_ignores_case_and_rejects_the_rest() {
         assert_eq!(kind_of(Path::new("a/Foto.JPG")), Some(FileKind::Image));
+        assert_eq!(kind_of(Path::new("descarga.jfif")), Some(FileKind::Image));
         assert_eq!(kind_of(Path::new("informe.pdf")), Some(FileKind::Pdf));
         assert_eq!(kind_of(Path::new("notas.txt")), Some(FileKind::Text));
         assert_eq!(kind_of(Path::new("planilla.xlsx")), None);

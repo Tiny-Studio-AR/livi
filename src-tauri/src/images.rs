@@ -61,10 +61,9 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
     let reader = ImageReader::new(Cursor::new(input))
         .with_guessed_format()
         .map_err(|_| JobError::Read)?;
-    let source = reader
-        .format()
-        .and_then(Format::from_image_format)
-        .ok_or(JobError::Unsupported)?;
+    let detected = reader.format().ok_or(JobError::Unsupported)?;
+    // BMP, GIF y TIFF se abren pero no se escriben: si no se elige formato, salen en PNG.
+    let source = Format::from_image_format(detected);
     let mut decoder = reader.into_decoder().map_err(|_| JobError::Unsupported)?;
     let orientation = decoder.orientation().map_err(|_| JobError::Decode)?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| JobError::Decode)?;
@@ -78,12 +77,12 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
         _ => false,
     };
 
-    let format = options.format.unwrap_or(source);
+    let format = options.format.or(source).unwrap_or(Format::Png);
     let bytes = encode(&image, format, options.quality.clamp(1, 100))?;
     Ok(Encoded {
         bytes,
         format,
-        same_shape: format == source && !resized,
+        same_shape: source == Some(format) && !resized,
     })
 }
 
@@ -227,5 +226,22 @@ mod tests {
             process(b"%PDF-1.7", &options),
             Err(JobError::Unsupported)
         ));
+    }
+
+    #[test]
+    fn bmp_without_format_turns_into_png() {
+        let mut bmp = Vec::new();
+        RgbImage::new(4, 3)
+            .write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)
+            .unwrap();
+        let options = ImageOptions {
+            format: None,
+            quality: 80,
+            max_side: None,
+        };
+        let encoded = process(&bmp, &options).unwrap();
+        assert_eq!(encoded.format, Format::Png);
+        assert!(!encoded.same_shape);
+        assert_eq!(dimensions(&encoded.bytes), (4, 3));
     }
 }

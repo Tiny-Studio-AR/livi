@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
@@ -7,15 +7,30 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { formatBytes } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { defaultChoice, optionsFor, type ImageAction, type ImageChoice } from '@/lib/imageActions'
-import { launchFiles } from '@/lib/ipc'
+import { launchFiles, type FileKind } from '@/lib/ipc'
+import { mergePdfs, processImages, processPdfs } from '@/lib/jobs'
+import { defaultPdfChoice, type PdfAction, type PdfChoice } from '@/lib/pdfActions'
 import { findUpdate } from '@/lib/update'
-import { Button } from '@/ui/atoms'
-import { Credit, DropZone, UpdateBar } from '@/ui/molecules'
-import { FileList, ImagePanel } from '@/ui/organisms'
+import { Button, Segmented } from '@/ui/atoms'
+import { Credit, DropZone, OptionField, UpdateBar } from '@/ui/molecules'
+import { FileList, ImagePanel, PdfPanel } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
 
-const extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt', 'md']
+const extensions = [
+  'pdf',
+  'jpg',
+  'jpeg',
+  'jfif',
+  'png',
+  'webp',
+  'bmp',
+  'gif',
+  'tif',
+  'tiff',
+  'txt',
+  'md',
+]
 
 export const MainWindow = ({ locale }: { locale: string }) => {
   const t = useT()
@@ -26,6 +41,10 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const [choices, setChoices] = useState(defaultChoice)
   const [action, setAction] = useState<ImageAction>('compress')
   const choice = choices[action]
+  const [pdfChoices, setPdfChoices] = useState(defaultPdfChoice)
+  const [pdfAction, setPdfAction] = useState<PdfAction | null>(null)
+  const [pickedMode, setPickedMode] = useState<FileKind | null>(null)
+  const [ranPdf, setRanPdf] = useState<PdfAction | null>(null)
 
   useEffect(() => {
     const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
@@ -61,21 +80,89 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     if (picked) add(picked)
   }
 
-  const setChoice = (next: ImageChoice) =>
+  const { forget } = queue
+  const setChoice = (next: ImageChoice) => {
+    forget()
     setChoices((current) => ({ ...current, [next.action]: next }))
+  }
+  const pickAction = (next: ImageAction) => {
+    forget()
+    setAction(next)
+  }
+  const pickPdfAction = (next: PdfAction) => {
+    forget()
+    setPdfAction(next)
+  }
+  const pickMode = (next: FileKind) => {
+    forget()
+    setPickedMode(next)
+  }
   const reveal = (path: string) => revealItemInDir(path).catch(() => undefined)
-
-  const { files, images, running, progress, saved, hasResults, skipped } = queue
+  const setPdfChoice = (next: PdfChoice) => {
+    forget()
+    setPdfAction(next.action)
+    setPdfChoices((current) => ({ ...current, [next.action]: next }))
+  }
+  const { files, running, progress, saved, failed, hasResults, skipped, lastKind, firstOutput } =
+    queue
+  const images = files.filter((file) => file.kind === 'image')
+  const pdfs = files.filter((file) => file.kind === 'pdf')
+  // Con dos o más PDF lo más probable es unirlos; con uno, separarlo.
+  const pdfChoice = pdfChoices[pdfAction ?? (pdfs.length >= 2 ? 'merge' : 'split')]
+  const both = images.length > 0 && pdfs.length > 0
+  const mode: FileKind | null =
+    both && pickedMode ? pickedMode : images.length ? 'image' : pdfs.length ? 'pdf' : null
   const total = files.reduce((sum, file) => sum + file.bytes, 0)
   const count = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
-  const firstOutput = images.find((file) => file.outputPath)?.outputPath
 
-  const status = hasResults
-    ? saved > 0
+  const runPdf = () => {
+    setRanPdf(pdfChoice.action)
+    const start =
+      pdfChoice.action === 'merge'
+        ? mergePdfs
+        : processPdfs(
+            pdfChoice.action === 'rotate'
+              ? { kind: 'rotate', turn: pdfChoice.turn }
+              : { kind: 'split' },
+          )
+    queue.run('pdf', start)
+  }
+
+  const modeField: ReactNode = both && (
+    <OptionField label={t('mode.label')}>
+      <Segmented
+        label={t('mode.label')}
+        value={mode ?? 'image'}
+        options={[
+          { value: 'image', label: t('mode.image', images.length) },
+          { value: 'pdf', label: t('mode.pdf', pdfs.length) },
+        ]}
+        onValueChange={pickMode}
+      />
+    </OptionField>
+  )
+
+  const pdfResult = () => {
+    if (ranPdf === 'merge' && firstOutput)
+      return t('result.merged', firstOutput.split(/[\\/]/).pop() ?? '')
+    if (ranPdf === 'split') return t('result.split')
+    return t('result.same')
+  }
+  const imageResult = () =>
+    saved > 0
       ? t('result.saved', formatBytes(saved, locale))
       : saved < 0
         ? t('result.grew', formatBytes(-saved, locale))
         : t('result.same')
+
+  const status = hasResults
+    ? failed > 0 && !firstOutput
+      ? failed === 1
+        ? t('result.failed.one')
+        : t('result.failed.many', failed)
+      : lastKind === 'pdf'
+        ? pdfResult()
+        : imageResult()
     : skipped === 1
       ? t('files.skipped.one')
       : skipped > 1
@@ -104,17 +191,29 @@ export const MainWindow = ({ locale }: { locale: string }) => {
         )
       }
       panel={
-        images.length > 0 && (
+        mode === 'image' ? (
           <ImagePanel
+            before={modeField}
             choice={choice}
             count={images.length}
             running={running}
             progress={progress}
-            onAction={setAction}
+            onAction={pickAction}
             onChoice={setChoice}
-            onRun={() => queue.runImages(optionsFor(choice))}
+            onRun={() => queue.run('image', processImages(optionsFor(choice)))}
           />
-        )
+        ) : mode === 'pdf' ? (
+          <PdfPanel
+            before={modeField}
+            choice={pdfChoice}
+            count={pdfs.length}
+            running={running}
+            progress={progress}
+            onAction={pickPdfAction}
+            onChoice={setPdfChoice}
+            onRun={runPdf}
+          />
+        ) : null
       }
       footer={
         <>

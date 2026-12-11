@@ -2,6 +2,7 @@ mod files;
 mod images;
 mod jobs;
 mod launch;
+mod pdf;
 mod store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,6 +24,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
             jobs::process_images,
+            jobs::process_pdfs,
+            jobs::merge_pdfs,
             launch::launch_files,
             store::distribution,
         ])

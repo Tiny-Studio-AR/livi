@@ -26,7 +26,7 @@ export const Segmented = <T extends string>({
       <ToggleGroup.Item
         key={option.value}
         value={option.value}
-        className="h-7 min-w-12 rounded-[6px] px-3 text-[13px] text-text-soft transition-colors duration-100 hover:text-text data-[state=on]:bg-canvas data-[state=on]:text-text data-[state=on]:shadow-raised"
+        className="h-7 min-w-12 rounded-[6px] px-3 text-[13px] text-text-soft transition-colors duration-100 hover:text-text disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-canvas data-[state=on]:text-text data-[state=on]:shadow-raised"
       >
         {option.label}
       </ToggleGroup.Item>

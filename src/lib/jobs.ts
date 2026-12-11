@@ -2,10 +2,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { ImageOptions } from '@/lib/imageActions'
 import type { FileInfo } from '@/lib/ipc'
+import type { PdfTurn } from '@/lib/pdfActions'
 
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
-export type JobError = 'read' | 'unsupported' | 'decode' | 'encode' | 'write'
+export type JobError = 'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'locked'
 
 export type JobProgress = {
   jobId: number
@@ -24,8 +25,22 @@ export type FileEntry = FileInfo & {
   error?: JobError | null
 }
 
-export const processImages = (jobId: number, paths: string[], options: ImageOptions) =>
-  invoke<void>('process_images', { jobId, paths, options })
+export type PdfOperation = { kind: 'rotate'; turn: PdfTurn } | { kind: 'split' }
+
+/** Arranca una tarea sobre `paths`; el avance llega por `onJobProgress`. */
+export type JobStart = (jobId: number, paths: string[]) => Promise<void>
+
+export const processImages =
+  (options: ImageOptions): JobStart =>
+  (jobId, paths) =>
+    invoke('process_images', { jobId, paths, options })
+
+export const processPdfs =
+  (operation: PdfOperation): JobStart =>
+  (jobId, paths) =>
+    invoke('process_pdfs', { jobId, paths, operation })
+
+export const mergePdfs: JobStart = (jobId, paths) => invoke('merge_pdfs', { jobId, paths })
 
 export const onJobProgress = (handler: (progress: JobProgress) => void) =>
   listen<JobProgress>('job-progress', ({ payload }) => handler(payload))

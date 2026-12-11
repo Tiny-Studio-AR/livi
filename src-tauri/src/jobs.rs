@@ -6,10 +6,11 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::images::{self, ImageOptions};
+use crate::pdf::{self, Turn};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
 const SUFFIX: &str = "livi";
@@ -23,6 +24,8 @@ pub enum JobError {
     Decode,
     Encode,
     Write,
+    /// PDF con contraseña.
+    Locked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -62,7 +65,7 @@ impl Progress {
         match result {
             Ok(Some(saved)) => Self {
                 output_path: Some(saved.path.to_string_lossy().into_owned()),
-                bytes_after: Some(saved.bytes),
+                bytes_after: saved.bytes,
                 ..Self::new(job_id, path, Status::Done)
             },
             Ok(None) => Self::new(job_id, path, Status::Unchanged),
@@ -76,7 +79,8 @@ impl Progress {
 
 struct Saved {
     path: PathBuf,
-    bytes: u64,
+    /// Peso del resultado; `None` cuando es una carpeta o lo comparten varios archivos.
+    bytes: Option<u64>,
 }
 
 /// `foto.png` → `foto-livi.webp`, `foto-livi-2.webp`... el primero que no exista.
@@ -140,8 +144,75 @@ fn image_one(path: &str, options: &ImageOptions) -> Result<Option<Saved>, JobErr
     let target = save_beside(Path::new(path), out.format.extension(), &out.bytes)?;
     Ok(Some(Saved {
         path: target,
-        bytes: out.bytes.len() as u64,
+        bytes: Some(out.bytes.len() as u64),
     }))
+}
+
+/// Crea `informe-livi/`, `informe-livi-2/`... la primera carpeta que no exista.
+fn folder_beside(input: &Path) -> Result<PathBuf, JobError> {
+    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    for attempt in 1..1000 {
+        let name = match attempt {
+            1 => format!("{stem}-{SUFFIX}"),
+            n => format!("{stem}-{SUFFIX}-{n}"),
+        };
+        let target = input.with_file_name(name);
+        match fs::create_dir(&target) {
+            Ok(()) => return Ok(target),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(JobError::Write),
+        }
+    }
+    Err(JobError::Write)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PdfOperation {
+    Rotate { turn: Turn },
+    Split,
+}
+
+fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobError> {
+    let input_path = Path::new(path);
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    match operation {
+        PdfOperation::Rotate { turn } => {
+            let out = pdf::rotate(&input, turn)?;
+            let target = save_beside(input_path, "pdf", &out)?;
+            Ok(Some(Saved {
+                path: target,
+                bytes: Some(out.len() as u64),
+            }))
+        }
+        PdfOperation::Split => {
+            let parts = pdf::split(&input)?;
+            if parts.len() < 2 {
+                return Ok(None);
+            }
+            let folder = folder_beside(input_path)?;
+            let stem = input_path.file_stem().unwrap_or_default().to_string_lossy();
+            let digits = parts.len().to_string().len();
+            for (index, part) in parts.iter().enumerate() {
+                let name = format!("{stem}-{:0digits$}.pdf", index + 1);
+                fs::write(folder.join(name), part).map_err(|_| JobError::Write)?;
+            }
+            Ok(Some(Saved {
+                path: folder,
+                bytes: None,
+            }))
+        }
+    }
+}
+
+fn merge_all(paths: &[String]) -> Result<PathBuf, JobError> {
+    let inputs = paths
+        .iter()
+        .map(|path| fs::read(path).map_err(|_| JobError::Read))
+        .collect::<Result<Vec<_>, _>>()?;
+    let out = pdf::merge(&inputs)?;
+    let first = Path::new(paths.first().ok_or(JobError::Read)?);
+    save_beside(first, "pdf", &out)
 }
 
 #[tauri::command]
@@ -157,6 +228,46 @@ pub async fn process_images(
             let result = image_one(path, &options);
             let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
         });
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn process_pdfs(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    operation: PdfOperation,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        for_each_parallel(&paths, |path| {
+            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
+            let result = pdf_one(path, operation);
+            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
+        });
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Une todo en un archivo al lado del primero. Cada PDF recibe el mismo resultado.
+#[tauri::command]
+pub async fn merge_pdfs(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        for path in &paths {
+            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
+        }
+        let result = merge_all(&paths);
+        for path in &paths {
+            let each = result.clone().map(|target| {
+                Some(Saved {
+                    path: target,
+                    bytes: None,
+                })
+            });
+            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, each));
+        }
     })
     .await
     .map_err(|error| error.to_string())
