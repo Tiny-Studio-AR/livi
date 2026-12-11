@@ -7,6 +7,7 @@ import {
   FolderOpen,
   GripVertical,
   Image,
+  RotateCw,
   Type,
   X,
 } from 'lucide-react'
@@ -73,6 +74,8 @@ type FileRowProps = {
   order?: number | null
   drag?: RowDrag
   onReveal?: () => void
+  /** Volver a intentar con este archivo, después de un error. */
+  onRetry?: () => void
   onRemove: () => void
 }
 
@@ -90,6 +93,7 @@ export const FileRow = ({
   order,
   drag,
   onReveal,
+  onRetry,
   onRemove,
 }: FileRowProps) => {
   const t = useT()
@@ -196,6 +200,13 @@ export const FileRow = ({
         <span className="max-w-52 shrink-0 text-right">{result}</span>
       </span>
       <span className="flex w-16 shrink-0 justify-end">
+        {failure && onRetry && (
+          <Tooltip content={t('files.retry')} side="left">
+            <IconButton label={t('files.retry')} onClick={onRetry} disabled={locked}>
+              <RotateCw />
+            </IconButton>
+          </Tooltip>
+        )}
         {onReveal && (
           <Tooltip content={t('files.reveal')} side="left">
             <IconButton label={t('files.reveal')} onClick={onReveal}>

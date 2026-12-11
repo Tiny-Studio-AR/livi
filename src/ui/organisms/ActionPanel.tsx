@@ -43,7 +43,10 @@ export const ActionPanel = ({
       )}
       <p
         role="status"
-        className={cn('m-0 text-[15px] font-medium text-pretty text-text', !finished && 'sr-only')}
+        className={cn(
+          'm-0 text-[16px] leading-snug font-semibold text-pretty text-text',
+          !finished && 'sr-only',
+        )}
       >
         {finished?.text}
       </p>

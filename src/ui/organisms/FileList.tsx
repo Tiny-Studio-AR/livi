@@ -33,6 +33,8 @@ type FileListProps = {
   numbered?: boolean
   onMove: (from: string, to: string) => void
   onReveal: (path: string) => void
+  /** Volver a intentar con un archivo que falló; sin esto, la fila no lo ofrece. */
+  onRetry?: (path: string) => void
   onRemove: (path: string) => void
 }
 
@@ -56,6 +58,7 @@ const SortableFile = ({
   sortable,
   order,
   onReveal,
+  onRetry,
   onRemove,
 }: SortableFileProps) => {
   const {
@@ -106,6 +109,7 @@ const SortableFile = ({
           : undefined
       }
       onReveal={outputPath ? () => onReveal(outputPath) : undefined}
+      onRetry={onRetry ? () => onRetry(file.path) : undefined}
       onRemove={() => onRemove(file.path)}
     />
   )

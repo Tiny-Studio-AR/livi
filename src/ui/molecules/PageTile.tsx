@@ -63,7 +63,7 @@ export const PageTile = ({
   }, [thumb, onVisible])
 
   return (
-    <li ref={tileRef} style={style} className={cn('list-none', dragging && 'z-10')}>
+    <li ref={tileRef} style={style} className={cn('group/tile list-none', dragging && 'z-10')}>
       <div
         ref={frame}
         {...handle}
@@ -112,7 +112,15 @@ export const PageTile = ({
               ? `${number} · ${t('pages.was', was)}`
               : number}
         </span>
-        <span className="flex">
+        {/* Los botones aparecen al acercarse a la página: quietos, compiten con ella. */}
+        <span
+          className={cn(
+            'flex transition-opacity duration-100',
+            !removed &&
+              !selected &&
+              'opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100',
+          )}
+        >
           <Tooltip content={t('pages.view')}>
             <IconButton label={t('pages.view')} onClick={onView}>
               <Maximize2 />

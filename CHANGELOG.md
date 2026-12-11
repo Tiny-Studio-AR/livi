@@ -20,6 +20,15 @@ What changes in each version of Livi. The format follows
 - Keep editing, in the discard dialog, goes back to the pages.
 - Undo and Redo sit side by side, and Ctrl + Z for a cleared list is in the help.
 - Dialogs dim the window with a flat veil, without blur.
+- A file that failed has a Try again button on its row.
+- A PDF with page changes that are not saved says so on its row in the list.
+- With an empty list, How to use it sits in the same right-hand column the options
+  use later, and the logo stays in place.
+- With images and PDFs together, the two PDF options share one line and the
+  lists tighten in short windows, so everything fits without scrolling.
+- The buttons under each page appear when you point at it or reach it with the
+  keyboard.
+- The update notice can be closed.
 - In Spanish, the texts say "computadora" instead of "compu".
 
 ## 0.1.0 - 2026-12-11

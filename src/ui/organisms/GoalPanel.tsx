@@ -18,7 +18,7 @@ import {
 } from '@/lib/goals'
 import { useT, type Translate } from '@/lib/i18n'
 import type { ImageFormat } from '@/lib/jobs'
-import { ChoiceList, Select, Slider, TextField } from '@/ui/atoms'
+import { ChoiceList, Segmented, Select, Slider, TextField } from '@/ui/atoms'
 import { PixelField } from '@/ui/molecules'
 import { ActionPanel, type ActionResult } from './ActionPanel'
 
@@ -230,17 +230,35 @@ export const GoalPanel = ({
             )}
             {counts.pdf > 0 && (
               <Group label={mixed ? t('field.pdf') : undefined}>
-                <ChoiceList
-                  dense={stepFolds}
-                  label={t('field.pdf')}
-                  value={settings.level}
-                  options={levels.map((level) => ({
-                    value: level,
-                    label: t(`level.${level}`),
-                    hint: t(`hint.level.${level}`),
-                  }))}
-                  onValueChange={(level) => onSettings({ ...settings, level })}
-                />
+                {mixed ? (
+                  // Junto a las opciones de imágenes, las dos de PDF van en un renglón.
+                  <div className="flex flex-col gap-1.5 px-2.5">
+                    <Segmented
+                      label={t('field.pdf')}
+                      value={settings.level}
+                      options={levels.map((level) => ({
+                        value: level,
+                        label: t(`level.${level}`),
+                      }))}
+                      onValueChange={(level) => onSettings({ ...settings, level })}
+                    />
+                    <p className="m-0 text-[13px] text-pretty text-text-soft">
+                      {t(`hint.level.${settings.level}`)}
+                    </p>
+                  </div>
+                ) : (
+                  <ChoiceList
+                    dense={stepFolds}
+                    label={t('field.pdf')}
+                    value={settings.level}
+                    options={levels.map((level) => ({
+                      value: level,
+                      label: t(`level.${level}`),
+                      hint: t(`hint.level.${level}`),
+                    }))}
+                    onValueChange={(level) => onSettings({ ...settings, level })}
+                  />
+                )}
               </Group>
             )}
           </>

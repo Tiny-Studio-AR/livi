@@ -66,7 +66,11 @@ export const ChoiceList = <T extends string>({
               value={option.value}
               aria-labelledby={`${id}-${option.value}`}
               aria-describedby={option.hint ? `${id}-${option.value}-hint` : undefined}
-              className="group flex w-full items-start gap-3 rounded-control px-2.5 py-1.5 text-left transition-colors duration-100 hover:bg-subtle disabled:pointer-events-none disabled:opacity-60 data-[state=checked]:bg-canvas data-[state=checked]:shadow-raised dark:data-[state=checked]:bg-subtle"
+              className={cn(
+                'group flex w-full items-start gap-3 rounded-control px-2.5 text-left transition-colors duration-100 hover:bg-subtle disabled:pointer-events-none disabled:opacity-60 data-[state=checked]:bg-canvas data-[state=checked]:shadow-raised dark:data-[state=checked]:bg-subtle',
+                // Plegada, la lista va más apretada: es para ventanas donde falta alto.
+                folded ? 'py-1' : 'py-1.5',
+              )}
             >
               <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-text-muted group-data-[state=checked]:border-brand">
                 <RadioGroup.Indicator className="size-2 rounded-full bg-brand" />
