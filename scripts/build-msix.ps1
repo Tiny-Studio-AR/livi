@@ -1,6 +1,10 @@
 # Arma el paquete MSIX para Microsoft Store.
-# Uso: powershell -File scripts/build-msix.ps1
+# Uso: powershell -File scripts/build-msix.ps1 [-Register]
 # Necesita el Windows SDK (makeappx y makepri). La Store firma el paquete al publicarlo.
+# -Register instala la carpeta armada como app de prueba (pide el modo desarrollador de Windows).
+# Se saca con: Get-AppxPackage TinyStudioAR.Livi | Remove-AppxPackage
+
+param([switch]$Register)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -30,6 +34,7 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $layout | Out-Null
 Copy-Item (Join-Path $tauri 'target\release\livi.exe') $layout
 Copy-Item (Join-Path $tauri 'store\Assets') (Join-Path $layout 'Assets') -Recurse
+Copy-Item (Join-Path $tauri 'store\Strings') (Join-Path $layout 'Strings') -Recurse
 $manifest = (Get-Content (Join-Path $tauri 'store\AppxManifest.xml') -Raw).Replace('{VERSION}', $version)
 [System.IO.File]::WriteAllText((Join-Path $layout 'AppxManifest.xml'), $manifest, (New-Object System.Text.UTF8Encoding $false))
 
@@ -43,3 +48,9 @@ $package = Join-Path $out "Livi_$($version)_x64.msix"
 if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
 
 Write-Host "MSIX: $package"
+
+if ($Register) {
+  Get-AppxPackage TinyStudioAR.Livi | Remove-AppxPackage
+  Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml')
+  Write-Host 'Instalada como app de prueba.'
+}

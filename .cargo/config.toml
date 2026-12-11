@@ -1,0 +1,3 @@
+[env]
+# libdeflate (lo usa oxipng) necesita C11; MSVC no lo activa por defecto.
+CFLAGS_x86_64_pc_windows_msvc = "/std:c11"

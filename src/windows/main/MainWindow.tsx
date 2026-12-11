@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
+import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open } from '@tauri-apps/plugin-dialog'
 import { formatBytes } from '@/lib/format'
 import { useT } from '@/lib/i18n'
-import { inspectFiles, type FileInfo } from '@/lib/ipc'
+import { inspectFiles, launchFiles, type FileInfo } from '@/lib/ipc'
 import { findUpdate } from '@/lib/update'
 import { Button } from '@/ui/atoms'
 import { Credit, DropZone, UpdateBar } from '@/ui/molecules'
@@ -39,6 +40,14 @@ export const MainWindow = ({ locale }: { locale: string }) => {
         add(payload.paths)
       }
     })
+    return () => {
+      off.then((fn) => fn())
+    }
+  }, [add])
+
+  useEffect(() => {
+    launchFiles().then(add)
+    const off = listen<string[]>('open-files', ({ payload }) => add(payload))
     return () => {
       off.then((fn) => fn())
     }

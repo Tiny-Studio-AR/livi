@@ -13,7 +13,7 @@ pub enum FileKind {
 pub fn kind_of(path: &Path) -> Option<FileKind> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
-        "jpg" | "jpeg" | "png" | "webp" | "avif" => Some(FileKind::Image),
+        "jpg" | "jpeg" | "png" | "webp" => Some(FileKind::Image),
         "pdf" => Some(FileKind::Pdf),
         "txt" | "md" => Some(FileKind::Text),
         _ => None,

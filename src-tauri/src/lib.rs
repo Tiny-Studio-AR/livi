@@ -1,23 +1,27 @@
 mod files;
+mod images;
+mod jobs;
+mod launch;
 mod store;
-
-use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            launch::forward(app, &args, &cwd);
         }))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(launch::LaunchFiles::new(launch::files_from_args(&args, &cwd)))
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
+            jobs::process_images,
+            launch::launch_files,
             store::distribution,
         ])
         .run(tauri::generate_context!())

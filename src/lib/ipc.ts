@@ -15,3 +15,5 @@ export type Inspection = {
 }
 
 export const inspectFiles = (paths: string[]) => invoke<Inspection>('inspect_files', { paths })
+
+export const launchFiles = () => invoke<string[]>('launch_files')
