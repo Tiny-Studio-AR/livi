@@ -1,45 +1,51 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultSettings } from './goals.ts'
+import { defaultSettings, type Settings } from './goals.ts'
 import { translate } from './i18n.ts'
 import { rowPlan } from './rowPlan.ts'
 
 const t = translate('es')
+const withSettings = (patch: Partial<Settings>) => ({ ...defaultSettings, ...patch })
+const shrink = (name: string, patch: Partial<Settings>) =>
+  rowPlan('shrink', 'image', name, withSettings(patch), t)
 
-test('cada fila dice lo que le va a pasar con lo elegido', () => {
-  const web = { ...defaultSettings, preset: 'web' as const }
-  assert.equal(rowPlan('shrink', 'image', 'foto.jpg', web, t)?.text, 'Se comprime y sale en WebP')
-  const same = { ...defaultSettings, preset: 'weight' as const }
+test('al comprimir, un formato nuevo se promete solo si es seguro', () => {
+  const upTo = t('plan.upTo', 1600)
+  assert.equal(shrink('foto.jpg', { preset: 'whatsapp' }), t('plan.shrink.keeps') + upTo)
   assert.equal(
-    rowPlan('shrink', 'image', 'foto.jpg', same, t)?.text,
-    'Se comprime, en el mismo formato',
+    shrink('captura.png', { preset: 'whatsapp' }),
+    t('plan.shrink.lighter', 'JPG') + upTo,
   )
-  const split = { ...defaultSettings, pdfTo: 'split' as const }
-  assert.equal(rowPlan('convert', 'pdf', 'a.pdf', split, t)?.text, 'Sale un PDF por cada página')
-  assert.equal(rowPlan('convert', 'text', 'a.txt', split, t)?.text, 'Pasa a Markdown (.md)')
-  const side = { ...defaultSettings, side: 1280 as const }
   assert.equal(
-    rowPlan('resize', 'image', 'foto.png', side, t)?.text,
-    'Queda de 1280 px en el lado más largo',
+    shrink('IMG_0042.HEIC', { preset: 'whatsapp' }),
+    t('plan.shrink.image', 'JPG') + upTo,
   )
+  assert.equal(shrink('foto.jpg', { preset: 'weight' }), t('plan.shrink.imageSame'))
+  assert.equal(shrink('IMG_0042.HEIC', { preset: 'weight' }), t('plan.shrink.image', 'JPG'))
+  assert.equal(shrink('plano.tiff', { preset: 'weight' }), t('plan.shrink.image', 'PNG'))
 })
 
-test('una foto de celular que conserva el formato igual sale en JPG', () => {
-  const same = { ...defaultSettings, preset: 'weight' as const }
-  assert.equal(
-    rowPlan('shrink', 'image', 'IMG_0042.HEIC', same, t)?.text,
-    'Se comprime y sale en JPG',
-  )
-  assert.equal(rowPlan('shrink', 'image', 'plano.tiff', same, t)?.text, 'Se comprime y sale en PNG')
+test('al convertir, cada fila dice a qué pasa y avisa si ya está en ese formato', () => {
+  const convert = (kind: 'image' | 'pdf' | 'text', name: string, patch: Partial<Settings> = {}) =>
+    rowPlan('convert', kind, name, withSettings(patch), t)
+  assert.equal(convert('image', 'foto.jpeg'), t('plan.convert.same', 'JPG'))
+  assert.equal(convert('image', 'foto.png'), t('plan.convert.to', 'JPG'))
+  assert.equal(convert('image', 'foto.png', { format: 'pdf' }), t('plan.convert.pdf'))
+  assert.equal(convert('pdf', 'a.pdf', { pdfTo: 'split' }), t('plan.convert.split'))
+  assert.equal(convert('pdf', 'a.pdf', { pdfTo: 'markdown' }), t('plan.convert.text'))
+  assert.equal(convert('text', 'a.txt'), t('plan.convert.text'))
+  assert.equal(convert('text', 'LEEME.MD'), t('result.alreadyMarkdown'))
+})
+
+test('cambiar tamaño no promete una medida exacta y avisa el formato que cambia', () => {
+  const resize = (name: string) => rowPlan('resize', 'image', name, withSettings({ side: 1280 }), t)
+  assert.equal(resize('foto.png'), t('plan.resize', 1280))
+  assert.equal(resize('foto.heic'), t('plan.resize.as', { n: 1280, format: 'JPG' }))
 })
 
 test('lo que queda afuera dice por qué', () => {
-  const skipped = rowPlan('resize', 'pdf', 'a.pdf', defaultSettings, t)
-  assert.deepEqual(skipped, {
-    text: 'Queda afuera: Cambiar tamaño es para imágenes',
-    skipped: true,
-  })
-  assert.equal(rowPlan('join', 'text', 'a.txt', defaultSettings, t)?.skipped, true)
+  assert.equal(rowPlan('resize', 'pdf', 'a.pdf', defaultSettings, t), t('plan.skip.resize'))
+  assert.equal(rowPlan('join', 'text', 'a.txt', defaultSettings, t), t('plan.skip.join'))
   assert.equal(rowPlan('pages', 'pdf', 'a.pdf', defaultSettings, t), null)
 })

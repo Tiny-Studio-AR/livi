@@ -14,6 +14,8 @@ export const useFileQueue = () => {
   const latest = useRef(files)
   latest.current = files
   const [running, setRunning] = useState(false)
+  // Lo mismo, para leerlo desde funciones que no se vuelven a crear.
+  const busy = useRef(false)
   const [cancelled, setCancelled] = useState(false)
   const jobId = useRef(0)
   const stopped = useRef(false)
@@ -40,15 +42,21 @@ export const useFileQueue = () => {
     }
   }, [])
 
-  const add = useCallback(async (paths: string[]) => {
+  /** Suma archivos a la lista. Con archivos nuevos, los resultados de la tarea anterior
+   * dejan de contar y se puede volver a empezar; con `keep` se conservan. */
+  const add = useCallback(async (paths: string[], keep = false) => {
     if (!paths.length) return
     const result = await inspectFiles(paths)
     const known = new Set(latest.current.map((file) => file.path))
     setSkipped(result.skipped)
     setRepeated(result.files.filter((file) => known.has(file.path)).map((file) => file.name))
+    if (result.files.every((file) => known.has(file.path))) return
+    const fresh = !keep && !busy.current
+    if (fresh) setCancelled(false)
     setFiles((current) => {
       const known = new Set(current.map((file) => file.path))
-      return [...current, ...result.files.filter((file) => !known.has(file.path))]
+      const before = fresh ? current.map((file) => ({ ...file, ...blank })) : current
+      return [...before, ...result.files.filter((file) => !known.has(file.path))]
     })
   }, [])
 
@@ -89,8 +97,10 @@ export const useFileQueue = () => {
     })
   }, [])
 
-  /** Olvida los resultados: se llama cuando cambia lo que se quiere hacer. */
+  /** Olvida los resultados: se llama cuando cambia lo que se quiere hacer. Con una
+   * tarea en marcha no hace nada: borraría el avance. */
   const forget = useCallback(() => {
+    if (busy.current) return
     setCancelled(false)
     setFiles((current) =>
       current.some((file) => file.status)
@@ -124,6 +134,7 @@ export const useFileQueue = () => {
         ),
       )
       stopped.current = false
+      busy.current = true
       setCancelled(false)
       setRunning(true)
       try {
@@ -133,6 +144,7 @@ export const useFileQueue = () => {
           await step.start(jobId.current, step.paths)
         }
       } finally {
+        busy.current = false
         setRunning(false)
         if (stopped.current) {
           // Lo que no llegó a terminar vuelve a quedar sin resultado.

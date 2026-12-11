@@ -9,7 +9,8 @@ type DiscardDialogProps = {
   onDiscard: () => void
 }
 
-/** Antes de perder lo hecho en Páginas: vaciar la lista, quitar el PDF o cambiarla por otra. */
+/** Antes de perder lo hecho en Páginas: vaciar la lista, quitar el PDF, pasar a otro o
+ * cerrar la ventana. Lo que se destaca es seguir editando: descartar no tiene vuelta. */
 export const DiscardDialog = ({ name, onKeep, onDiscard }: DiscardDialogProps) => {
   const t = useT()
   return (
@@ -24,14 +25,12 @@ export const DiscardDialog = ({ name, onKeep, onDiscard }: DiscardDialogProps) =
             {t('discard.body', name ?? '')}
           </AlertDialog.Description>
           <div className="flex justify-end gap-2">
-            <AlertDialog.Cancel asChild>
-              <Button>{t('discard.keep')}</Button>
-            </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
-              <Button variant="primary" onClick={onDiscard}>
-                {t('discard.confirm')}
-              </Button>
+              <Button onClick={onDiscard}>{t('discard.confirm')}</Button>
             </AlertDialog.Action>
+            <AlertDialog.Cancel asChild>
+              <Button variant="primary">{t('discard.keep')}</Button>
+            </AlertDialog.Cancel>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>

@@ -118,7 +118,11 @@ export const FileRow = ({
           ref={drag.handleRef}
           {...drag.handle}
           aria-label={t('files.move', name)}
-          className="absolute top-1/2 left-0.5 flex h-8 w-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-[4px] text-text-muted opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+          className={cn(
+            'absolute top-1/2 left-0.5 flex h-8 w-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-[4px] text-text-muted transition-opacity duration-100 group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing',
+            // Al juntar, el orden importa: la manija queda a la vista.
+            order === undefined && 'opacity-0',
+          )}
         >
           <GripVertical className="size-3.5" aria-hidden />
         </button>

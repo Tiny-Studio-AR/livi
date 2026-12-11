@@ -7,6 +7,9 @@ export type Goal = 'shrink' | 'join' | 'convert' | 'resize' | 'pages'
 /** `custom` es "Ajustar": formato, calidad y tamaño elegidos a mano. */
 export type CompressPreset = 'whatsapp' | 'mail' | 'web' | 'weight' | 'custom'
 
+/** A qué pasa una imagen: otro formato, o un PDF de una página. */
+export type ImageTarget = ImageFormat | 'pdf'
+
 /** A qué pasa un PDF: sus páginas como imágenes, su texto, o un PDF por página. */
 export type PdfTarget = 'jpg' | 'png' | 'markdown' | 'split'
 
@@ -20,7 +23,8 @@ export type Settings = {
   level: PdfLevel
   /** Lo que vale cuando el preajuste es `custom`. */
   custom: ImageOptions
-  format: ImageFormat
+  /** A qué pasan las imágenes al cambiar formato. */
+  format: ImageTarget
   pdfTo: PdfTarget
   side: Side | 'custom'
   /** El lado más largo cuando el tamaño es `custom`. */
@@ -47,6 +51,8 @@ export const sideRange = { min: 16, max: 20000 } as const
 export const levels: PdfLevel[] = ['balanced', 'smallest']
 
 export const formats: ImageFormat[] = ['jpg', 'png', 'webp', 'avif']
+
+export const imageTargets: ImageTarget[] = ['jpg', 'png', 'pdf', 'webp', 'avif']
 
 export const pdfTargets: PdfTarget[] = ['jpg', 'png', 'markdown', 'split']
 
@@ -85,15 +91,30 @@ export const restore = (saved: unknown): Settings => {
       quality: within(quality, qualityRange) ? quality : defaultSettings.custom.quality,
       maxSide: within(maxSide, sideRange) ? maxSide : null,
     },
-    format: pick(raw.format, formats, defaultSettings.format),
+    format: pick(raw.format, imageTargets, defaultSettings.format),
     pdfTo: pick(raw.pdfTo, pdfTargets, defaultSettings.pdfTo),
     side: pick(raw.side, [...sides, 'custom' as const], defaultSettings.side),
     customSide: within(raw.customSide, sideRange) ? raw.customSide : defaultSettings.customSide,
   }
 }
 
-export const formatLabel = (format: ImageFormat) =>
+export const formatLabel = (format: ImageTarget) =>
   format === 'webp' ? 'WebP' : format.toUpperCase()
+
+/** El formato de una imagen que Livi sabe escribir, por su extensión. */
+export const formatOf = (name: string): ImageFormat | null => {
+  const extension = name.split('.').pop()?.toLowerCase() ?? ''
+  if (['jpg', 'jpeg', 'jfif', 'jpe'].includes(extension)) return 'jpg'
+  return formats.find((format) => format === extension) ?? null
+}
+
+/** Los formatos que Livi abre pero no escribe salen en otro: las fotos HEIC en JPG y
+ * el resto (BMP, GIF, TIFF) en PNG, que no pierde calidad. */
+export const fallbackFormat = (name: string): ImageFormat =>
+  /\.hei[cf]$/i.test(name) ? 'jpg' : 'png'
+
+/** Los tipos de archivo, en el orden en que se nombran. */
+export const fileKinds: FileKind[] = ['image', 'pdf', 'text']
 
 /** Cuántos archivos hay de cada tipo. */
 export type Counts = Record<FileKind, number>

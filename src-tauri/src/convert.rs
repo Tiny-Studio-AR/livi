@@ -115,17 +115,17 @@ fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
         stream.allows_compression = false;
         return Ok((stream, width, height));
     }
-    let rgb = images::flatten(&decoded.image);
     let mut dict = base;
     dict.set("ColorSpace", "DeviceRGB");
     if embed == Embed::Photo {
-        let jpeg = images::to_jpeg(&DynamicImage::ImageRgb8(rgb), PHOTO_QUALITY)?;
+        let jpeg = images::to_jpeg(&decoded.image, PHOTO_QUALITY)?;
         dict.set("Filter", "DCTDecode");
         let mut stream = Stream::new(dict, jpeg);
         stream.allows_compression = false;
         return Ok((stream, width, height));
     }
     // El resto va sin pérdida: RGB comprimido, sobre blanco.
+    let rgb = images::flatten(&decoded.image);
     dict.set("Filter", "FlateDecode");
     let mut stream = Stream::new(dict, zlib(rgb.as_raw())?);
     stream.allows_compression = false;
@@ -406,12 +406,42 @@ mod tests {
             embed_for(Some(Format::Avif), true, false, true, None),
             Embed::Photo
         );
-        // Una captura o un logo con transparencia no se tocan.
+        // Una captura no se toca, y una foto con transparencia tampoco.
         assert_eq!(
             embed_for(Some(Format::Png), false, true, true, None),
             Embed::Lossless
         );
         assert_eq!(embed_for(None, true, false, false, None), Embed::Lossless);
+    }
+
+    /// Un JPG con la marca de "girar 90°" que dejan los celulares (EXIF, orientación 6).
+    fn rotated_jpg(width: u32, height: u32) -> Vec<u8> {
+        let jpg = photo_bytes(width, height, image::ImageFormat::Jpeg);
+        let exif: [u8; 34] = [
+            0xFF, 0xE1, 0x00, 0x20, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 0x2A, 0, 8, 0, 0, 0,
+            1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0,
+        ];
+        [&jpg[..2], &exif[..], &[0, 0][..], &jpg[2..]].concat()
+    }
+
+    #[test]
+    fn a_rotated_photo_enters_the_pdf_upright_and_still_as_a_jpg() {
+        let rotated = rotated_jpg(400, 300);
+        let pdf = images_to_pdf(std::slice::from_ref(&rotated)).unwrap();
+        let document = Document::load_mem(&pdf).unwrap();
+        let image = document
+            .objects
+            .values()
+            .filter_map(|object| object.as_stream().ok())
+            .find(|stream| stream.dict.has(b"Width"))
+            .unwrap();
+        let number = |key: &[u8]| image.dict.get(key).unwrap().as_i64().unwrap();
+        assert_eq!((number(b"Width"), number(b"Height")), (300, 400));
+        assert_eq!(
+            image.dict.get(b"Filter").unwrap().as_name().unwrap(),
+            b"DCTDecode"
+        );
+        assert_ne!(image.content, rotated);
     }
 
     #[test]

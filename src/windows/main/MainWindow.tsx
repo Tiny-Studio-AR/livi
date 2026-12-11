@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { FolderOpen, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
 import {
   canRun,
   defaultSettings,
+  fileKinds,
   goalsFor,
   touches,
   type Counts,
@@ -66,23 +68,23 @@ const SMALL_SAVING = 0.1
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
 
-const KINDS: FileKind[] = ['image', 'pdf', 'text']
-
 const PRIVACY = 'https://github.com/Tiny-Studio-AR/livi/blob/main/'
 
 type MainWindowProps = {
-  locale: string
   lang: Lang
   prefs: Prefs
   onPrefs: (patch: Partial<Prefs>) => void
 }
 
-export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) => {
+export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const t = useT()
+  const locale = lang === 'es' ? 'es-AR' : 'en-US'
   // La carpeta elegida para todo lo nuevo, por su nombre: es lo que se lee en los textos.
   const folder = prefs.dest ? baseName(prefs.dest) || prefs.dest : undefined
   const queue = useFileQueue()
-  const { add, forget } = queue
+  const { add, forget, running } = queue
+  const busy = useRef(running)
+  busy.current = running
   const [over, setOver] = useState(false)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [settings, setSettings] = useState(loadSettings)
@@ -97,19 +99,41 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
   // Lo que se iba a hacer cuando había páginas cambiadas sin guardar.
   const [pending, setPending] = useState<(() => void) | null>(null)
 
+  // La bienvenida aparece la primera vez. Hasta saber si Livi se abrió con archivos no
+  // se decide (`null`): quien vino a hacer algo no la ve.
+  const [welcome, setWelcome] = useState<boolean | null>(prefs.onboarded ? false : null)
+  const leaveWelcome = () => {
+    setWelcome(false)
+    if (!prefs.onboarded) onPrefs({ onboarded: true })
+  }
+  const leaveLatest = useRef(leaveWelcome)
+  leaveLatest.current = leaveWelcome
+
+  /** Suma archivos. La lista vuelve a mostrarse entera y la bienvenida se corre. */
+  const take = useCallback(
+    (paths: string[], keep = false) => {
+      if (!paths.length) return Promise.resolve()
+      leaveLatest.current()
+      setFilter('all')
+      return add(paths, keep)
+    },
+    [add],
+  )
+
+  // Con una tarea en marcha no entran archivos: los botones de agregar también esperan.
   useEffect(() => {
     const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type === 'enter' || payload.type === 'over') setOver(true)
+      if (payload.type === 'enter' || payload.type === 'over') setOver(!busy.current)
       if (payload.type === 'leave') setOver(false)
       if (payload.type === 'drop') {
         setOver(false)
-        add(payload.paths)
+        if (!busy.current) take(payload.paths)
       }
     })
     return () => {
       off.then((fn) => fn())
     }
-  }, [add])
+  }, [take])
 
   // "Comprimir con Livi" del Explorador: los archivos llegan con la orden de comprimir.
   // `arrived` junta los que faltan comprimir; `arrivals` avisa cada vez que llega una tanda.
@@ -117,16 +141,20 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
   const [arrivals, setArrivals] = useState(0)
   const receive = useCallback(
     async (launch: Launch) => {
-      await add(launch.files)
+      // Lo que llega para comprimir se suma a lo que ya se hizo, sin borrarlo.
+      await take(launch.files, launch.compress)
       if (!launch.compress || !launch.files.length) return
       arrived.current.push(...launch.files)
       setArrivals((count) => count + 1)
     },
-    [add],
+    [take],
   )
 
   useEffect(() => {
-    launchFiles().then(receive)
+    launchFiles()
+      .then(receive)
+      .catch(() => undefined)
+      .finally(() => setWelcome((shown) => shown ?? true))
     const off = listen('open-files', () => launchFiles().then(receive))
     return () => {
       off.then((fn) => fn())
@@ -142,46 +170,32 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
       multiple: true,
       filters: [{ name: t('picker.filter'), extensions }],
     })
-    if (picked) add(picked)
+    if (picked) take(picked)
   }
 
-  const {
-    files,
-    running,
-    cancelled,
-    progress,
-    saved,
-    failed,
-    hasResults,
-    skipped,
-    repeated,
-    firstOutput,
-  } = queue
-  // La bienvenida aparece la primera vez. Si llegan archivos (arrastrados o desde el
-  // clic derecho), se corre: la persona vino a hacer algo.
-  const [welcome, setWelcome] = useState(!prefs.onboarded)
-  const [known, setKnown] = useState(0)
-  if (files.length !== known) {
-    setKnown(files.length)
-    if (files.length > known) setWelcome(false)
-  }
-
-  // Con más de un tipo de archivo se puede trabajar con uno solo: lo que se ve en la
-  // lista es lo que se usa.
+  const { files, cancelled, progress, saved, failed, hasResults, skipped, repeated, firstOutput } =
+    queue
+  // Lo que se puede hacer sale de toda la lista: el filtro no cambia el objetivo.
   const allOf = (kind: FileKind) => files.filter((file) => file.kind === kind).length
-  const kinds = KINDS.filter((kind) => allOf(kind) > 0)
-  const scope = filter !== 'all' && kinds.length > 1 && kinds.includes(filter) ? filter : 'all'
+  const kinds = fileKinds.filter((kind) => allOf(kind) > 0)
+  const goals = goalsFor({ image: allOf('image'), pdf: allOf('pdf'), text: allOf('text') })
+  const goal = pickedGoal && goals.includes(pickedGoal) ? pickedGoal : (goals[0] ?? null)
+  const editing = goal === 'pages'
+
+  // Con más de un tipo de archivo se puede trabajar con uno solo, de los que el objetivo
+  // toca: lo que se ve en la lista es lo que se usa.
+  const scope =
+    filter !== 'all' && kinds.length > 1 && kinds.includes(filter) && goal && touches(goal, filter)
+      ? filter
+      : 'all'
   const shown = scope === 'all' ? files : files.filter((file) => file.kind === scope)
 
   const count = (kind: FileKind) => shown.filter((file) => file.kind === kind).length
   const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
-  const goals = goalsFor(counts)
-  const goal = pickedGoal && goals.includes(pickedGoal) ? pickedGoal : (goals[0] ?? null)
-  const editing = goal === 'pages'
   const pdfs = files.filter((file) => file.kind === 'pdf')
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const edited = editing ? pagesFile : pdfs.find((file) => file.path === openedPdf)
-  const pages = usePdfPages(edited?.path ?? null, t('name.pages'))
+  const pages = usePdfPages(edited?.path ?? null, t('name.pages'), prefs.dest)
   const total = shown.reduce((sum, file) => sum + file.bytes, 0)
 
   useEffect(() => {
@@ -197,7 +211,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     setSettings(gentle)
     setPickedGoal('shrink')
     setRan('shrink')
-    queue.run(stepsFor('shrink', gentle, t), only)
+    queue.run(stepsFor('shrink', gentle, t, prefs.dest), only)
   }
   const compressLatest = useRef(compressArrived)
   compressLatest.current = compressArrived
@@ -231,7 +245,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     if (!goal || goal === 'pages') return
     setRan(goal)
     const only = scope === 'all' ? undefined : new Set(shown.map((file) => file.path))
-    queue.run(stepsFor(goal, settings, t, joinName), only)
+    queue.run(stepsFor(goal, settings, t, prefs.dest, joinName), only)
   }
   const pickFilter = (next: FileKind | 'all') => {
     forget()
@@ -305,13 +319,30 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     guard(() => {
       queue.clear()
       setJoinName('')
+      setFilter('all')
     })
   const replace = (paths: string[]) =>
     guard(() => {
       queue.replace(paths)
       setJoinName('')
+      setFilter('all')
     })
   const remove = (path: string) => guard(() => queue.remove(path), path === edited?.path)
+
+  // Cerrar la ventana también pierde lo que no se guardó: se pregunta igual.
+  const unsavedLatest = useRef(unsaved)
+  unsavedLatest.current = unsaved
+  useEffect(() => {
+    const main = getCurrentWindow()
+    const off = main.onCloseRequested((event) => {
+      if (!unsavedLatest.current) return
+      event.preventDefault()
+      setPending(() => () => main.destroy())
+    })
+    return () => {
+      off.then((fn) => fn())
+    }
+  }, [])
 
   // El segundo paso de Editar páginas: de qué PDF, cómo se hace y lo que vale para todas.
   const pagesStep: ReactNode = (
@@ -321,13 +352,16 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
           label={t('field.file')}
           value={pagesFile.path}
           options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
-          onValueChange={setPickedPdf}
+          onValueChange={(path) => guard(() => setPickedPdf(path))}
         />
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
           {t('pages.turnAll')}
+        </Button>
+        <Button onClick={pages.undo} disabled={!pages.canUndo || pages.saving}>
+          {t('pages.undo')}
         </Button>
         <Button onClick={pages.reset} disabled={!pages.changed || pages.saving}>
           {t('pages.reset')}
@@ -367,6 +401,8 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
       : t('pages.countKept', { done: kept, total: pages.items.length })
   const picked = editing ? pages.selected.length : 0
   const ready = editing ? pagesStatus().ready : goal !== null && canRun(goal, counts)
+  // Las opciones recordadas ya son las de siempre: no hay nada que volver atrás.
+  const canReset = !running && JSON.stringify(settings) !== JSON.stringify(defaultSettings)
   const firstJoined = shown.find((file) => touches('join', file.kind))
 
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
@@ -385,7 +421,9 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     </>
   ) : (
     <>
-      <span className="shrink-0 text-[15px] font-medium text-text">{t('files.title')}</span>
+      <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
+        1. {t('files.title')}
+      </h1>
       <span className="truncate">
         {shown.length} · {formatBytes(total, locale)}
       </span>
@@ -404,7 +442,8 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     const target = event.target instanceof Element ? event.target : null
     const typing = Boolean(target?.closest('input, textarea, [contenteditable="true"]'))
     const shortcut = shortcutOf(event, typing)
-    if (!shortcut || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+    if (!shortcut || welcome !== false) return
+    if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
     switch (shortcut) {
       case 'add':
         event.preventDefault()
@@ -412,8 +451,16 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
         break
       case 'paste':
         event.preventDefault()
-        if (!running) clipboardFiles().then(add)
+        if (!running) clipboardFiles().then((paths) => take(paths))
         break
+      case 'region': {
+        event.preventDefault()
+        const next = target?.closest('[data-region="options"]')
+          ? '[data-region="list"] button:not(:disabled), [data-region="list"] [tabindex="0"]'
+          : '[data-region="options"] [role="radio"][aria-checked="true"]'
+        document.querySelector<HTMLElement>(next)?.focus()
+        break
+      }
       case 'run':
         if (!ready || running || pages.saving || result) return
         event.preventDefault()
@@ -445,18 +492,8 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
-  if (welcome) {
-    return (
-      <Welcome
-        prefs={prefs}
-        onPrefs={onPrefs}
-        onDone={() => {
-          setWelcome(false)
-          onPrefs({ onboarded: true })
-        }}
-      />
-    )
-  }
+  if (welcome === null) return <div className="h-full bg-canvas" />
+  if (welcome) return <Welcome prefs={prefs} onPrefs={onPrefs} onDone={leaveWelcome} />
 
   return (
     <>
@@ -493,11 +530,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
                   <Button variant="ghost" onClick={clear} disabled={running}>
                     {t('files.clear')}
                   </Button>
-                  <Button
-                    icon={<FolderOpen className="size-4" />}
-                    onClick={pick}
-                    disabled={running}
-                  >
+                  <Button icon={<Plus className="size-4" />} onClick={pick} disabled={running}>
                     {t('files.add')}
                   </Button>
                 </span>
@@ -507,17 +540,20 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
         }
         notice={
           <>
-            {kinds.length > 1 && (
-              <div className="flex shrink-0 border-b border-line px-5 py-2">
-                <div className="w-fit max-w-full">
+            {kinds.length > 1 && goal && !editing && (
+              <div className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-2">
+                <span className="shrink-0 text-[13px] text-text-soft">{t('filter.label')}</span>
+                <div className="w-fit max-w-full min-w-0">
                   <Segmented<FileKind | 'all'>
                     label={t('filter.label')}
                     value={scope}
+                    disabled={running}
                     options={[
                       { value: 'all', label: t('filter.all', files.length) },
                       ...kinds.map((kind) => ({
                         value: kind,
                         label: t(`filter.${kind}`, allOf(kind)),
+                        disabled: !touches(goal, kind),
                       })),
                     ]}
                     onValueChange={pickFilter}
@@ -546,10 +582,6 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
               counts={counts}
               settings={settings}
               folder={folder}
-              turns={{
-                png: shown.some((file) => /\.(bmp|gif|tiff?)$/i.test(file.name)),
-                jpg: shown.some((file) => /\.hei[cf]$/i.test(file.name)),
-              }}
               join={{
                 name: joinName,
                 fallback: firstJoined ? `${stem(firstJoined.name)}-${t('name.join')}` : '',
@@ -575,7 +607,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
                 privacyUrl={`${PRIVACY}${lang === 'es' ? 'PRIVACY.es.md' : 'PRIVACY.md'}`}
                 onPrefs={onPrefs}
                 onWelcome={() => setWelcome(true)}
-                onResetChoices={() => changeSettings(defaultSettings)}
+                onResetChoices={canReset ? () => changeSettings(defaultSettings) : undefined}
               />
               <HelpDialog />
               <span className="pl-3">
@@ -612,7 +644,9 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
               locked={running}
               active={(kind) => goal !== null && touches(goal, kind)}
               plan={(file) =>
-                goal ? rowPlan(goal, file.kind, file.name, settings, t)?.text : undefined
+                goal && (ready || !touches(goal, file.kind))
+                  ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
+                  : undefined
               }
               numbered={goal === 'join'}
               onMove={queue.move}

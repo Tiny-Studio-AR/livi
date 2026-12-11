@@ -19,7 +19,7 @@ export const TextField = ({
 }: TextFieldProps) => (
   <span
     className={cn(
-      'flex h-8 min-w-0 items-center rounded-control border border-line-strong bg-canvas text-[14px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
+      'flex h-8 min-w-0 items-center rounded-control border border-line-strong bg-canvas text-[14px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus',
       className,
     )}
   >

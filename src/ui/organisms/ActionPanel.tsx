@@ -1,6 +1,6 @@
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
-import { Button, ProgressBar, Spinner } from '@/ui/atoms'
+import { Button, ProgressBar, Spinner, Tooltip } from '@/ui/atoms'
 
 /** Cómo terminó la tarea y, si dejó algo, cómo verlo en su carpeta o seguir con eso. */
 export type ActionResult = { text: string; onReveal?: () => void; onContinue?: () => void }
@@ -10,8 +10,9 @@ type ActionPanelProps = {
   summary: string
   runLabel: string
   running: boolean
-  /** Sin avance que contar (guardar un solo archivo), se muestra `busyLabel`. */
+  /** Sin avance que contar (guardar un solo archivo), se muestra solo `busyLabel`. */
   progress?: { done: number; total: number }
+  /** Lo que se está haciendo: "Comprimiendo…". */
   busyLabel?: string
   disabled?: boolean
   result?: ActionResult | null
@@ -53,6 +54,7 @@ export const ActionPanel = ({
         </span>
       ) : running && progress ? (
         <div className="flex flex-col gap-3">
+          <span className="text-[14px] text-text">{busyLabel}</span>
           <div className="flex items-center gap-3">
             <ProgressBar
               value={progress.done}
@@ -75,9 +77,11 @@ export const ActionPanel = ({
             {t('files.reveal')}
           </Button>
           {finished.onContinue ? (
-            <Button size="lg" onClick={finished.onContinue}>
-              {t('result.continue')}
-            </Button>
+            <Tooltip content={t('result.continue.hint')}>
+              <Button size="lg" onClick={finished.onContinue}>
+                {t('result.continue')}
+              </Button>
+            </Tooltip>
           ) : (
             <Button size="lg" onClick={onRun} disabled={disabled}>
               {runLabel}

@@ -1,7 +1,7 @@
 import { useT } from '@/lib/i18n'
-import type { Language, Prefs } from '@/lib/prefs'
-import { Button, Segmented, Select } from '@/ui/atoms'
-import { HowSteps, Logo } from '@/ui/molecules'
+import type { Prefs } from '@/lib/prefs'
+import { Button } from '@/ui/atoms'
+import { HowSteps, LanguageSelect, Logo, ThemeSwitch } from '@/ui/molecules'
 
 type WelcomeProps = {
   prefs: Prefs
@@ -14,12 +14,6 @@ type WelcomeProps = {
  * cómo se usa a la derecha. Se vuelve a ver desde Configuración. */
 export const Welcome = ({ prefs, onPrefs, onDone }: WelcomeProps) => {
   const t = useT()
-
-  const languages: { value: Language; label: string }[] = [
-    { value: 'auto', label: t('settings.auto') },
-    { value: 'es', label: 'Español' },
-    { value: 'en', label: 'English' },
-  ]
 
   return (
     <main className="flex h-full overflow-y-auto bg-canvas px-10 py-8">
@@ -34,26 +28,15 @@ export const Welcome = ({ prefs, onPrefs, onDone }: WelcomeProps) => {
           </p>
           <div className="mt-8 grid w-full grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-5 gap-y-3">
             <span className="text-[14px] text-text-soft">{t('settings.language')}</span>
-            <Select
-              label={t('settings.language')}
+            <LanguageSelect
               value={prefs.language}
-              options={languages}
               onValueChange={(language) => onPrefs({ language })}
             />
             <span className="text-[14px] text-text-soft">{t('settings.theme')}</span>
-            <Segmented
-              label={t('settings.theme')}
-              value={prefs.theme}
-              options={[
-                { value: 'auto', label: t('settings.auto') },
-                { value: 'light', label: t('settings.themeLight') },
-                { value: 'dark', label: t('settings.themeDark') },
-              ]}
-              onValueChange={(theme) => onPrefs({ theme })}
-            />
+            <ThemeSwitch value={prefs.theme} onValueChange={(theme) => onPrefs({ theme })} />
           </div>
           <span className="mt-8">
-            <Button variant="primary" size="lg" onClick={onDone}>
+            <Button variant="primary" size="lg" autoFocus onClick={onDone}>
               {t('welcome.start')}
             </Button>
           </span>

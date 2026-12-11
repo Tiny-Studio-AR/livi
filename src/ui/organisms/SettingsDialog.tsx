@@ -5,8 +5,9 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ArrowUpRight, Settings as Gear, X } from 'lucide-react'
 import { useT } from '@/lib/i18n'
-import type { Language, Prefs } from '@/lib/prefs'
-import { Button, ChoiceList, IconButton, Segmented, Select } from '@/ui/atoms'
+import type { Prefs } from '@/lib/prefs'
+import { Button, ChoiceList, IconButton } from '@/ui/atoms'
+import { LanguageSelect, ThemeSwitch } from '@/ui/molecules'
 
 type SettingsDialogProps = {
   prefs: Prefs
@@ -15,9 +16,12 @@ type SettingsDialogProps = {
   onPrefs: (patch: Partial<Prefs>) => void
   /** Muestra de nuevo la bienvenida. */
   onWelcome: () => void
-  /** Vuelve las opciones del panel (preajuste, formato, tamaño) a las de siempre. */
-  onResetChoices: () => void
+  /** Vuelve las opciones del panel (preajuste, formato, tamaño) a las de siempre.
+   * Sin esto, ya están como siempre o hay una tarea en marcha. */
+  onResetChoices?: () => void
 }
+
+type Where = 'beside' | 'folder'
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-4 border-b border-line py-4 last:border-b-0">
@@ -37,6 +41,8 @@ export const SettingsDialog = ({
   const t = useT()
   const [opened, setOpened] = useState(false)
   const [version, setVersion] = useState('')
+  // Elegir "en una carpeta" todavía no cambia nada: falta decir cuál.
+  const [where, setWhere] = useState<Where>('beside')
 
   useEffect(() => {
     getVersion()
@@ -44,11 +50,15 @@ export const SettingsDialog = ({
       .catch(() => undefined)
   }, [])
 
-  const languages: { value: Language; label: string }[] = [
-    { value: 'auto', label: t('settings.auto') },
-    { value: 'es', label: 'Español' },
-    { value: 'en', label: 'English' },
-  ]
+  const toggle = (next: boolean) => {
+    if (next) setWhere(prefs.dest ? 'folder' : 'beside')
+    setOpened(next)
+  }
+
+  const pickWhere = (next: Where) => {
+    setWhere(next)
+    if (next === 'beside') onPrefs({ dest: null })
+  }
 
   const pickFolder = async () => {
     const folder = await open({ directory: true, defaultPath: prefs.dest ?? undefined })
@@ -56,7 +66,7 @@ export const SettingsDialog = ({
   }
 
   return (
-    <Dialog.Root open={opened} onOpenChange={setOpened}>
+    <Dialog.Root open={opened} onOpenChange={toggle}>
       <Dialog.Trigger asChild>
         <Button variant="ghost" icon={<Gear className="size-4" />}>
           {t('settings.title')}
@@ -73,7 +83,7 @@ export const SettingsDialog = ({
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-line bg-canvas shadow-float outline-none"
         >
           <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line pr-2 pl-5">
-            <Dialog.Title className="m-0 text-[14px] font-medium text-text">
+            <Dialog.Title className="m-0 text-[15px] font-semibold text-text">
               {t('settings.title')}
             </Dialog.Title>
             <Dialog.Close asChild>
@@ -84,32 +94,19 @@ export const SettingsDialog = ({
           </header>
           <div className="min-h-0 overflow-y-auto px-5">
             <Row label={t('settings.language')}>
-              <div className="max-w-56">
-                <Select
-                  label={t('settings.language')}
-                  value={prefs.language}
-                  options={languages}
-                  onValueChange={(language) => onPrefs({ language })}
-                />
-              </div>
+              <LanguageSelect
+                value={prefs.language}
+                onValueChange={(language) => onPrefs({ language })}
+              />
             </Row>
             <Row label={t('settings.theme')}>
-              <Segmented
-                label={t('settings.theme')}
-                value={prefs.theme}
-                options={[
-                  { value: 'auto', label: t('settings.auto') },
-                  { value: 'light', label: t('settings.themeLight') },
-                  { value: 'dark', label: t('settings.themeDark') },
-                ]}
-                onValueChange={(theme) => onPrefs({ theme })}
-              />
+              <ThemeSwitch value={prefs.theme} onValueChange={(theme) => onPrefs({ theme })} />
             </Row>
             <Row label={t('settings.save')}>
               <div className="flex flex-col gap-2">
-                <ChoiceList
+                <ChoiceList<Where>
                   label={t('settings.save')}
-                  value={prefs.dest ? 'folder' : 'beside'}
+                  value={where}
                   options={[
                     {
                       value: 'beside',
@@ -122,13 +119,13 @@ export const SettingsDialog = ({
                       hint: prefs.dest ?? t('settings.save.folderHint'),
                     },
                   ]}
-                  onValueChange={(where) =>
-                    where === 'beside' ? onPrefs({ dest: null }) : pickFolder()
-                  }
+                  onValueChange={pickWhere}
                 />
-                {prefs.dest && (
+                {where === 'folder' && (
                   <span className="pl-[2.375rem]">
-                    <Button onClick={pickFolder}>{t('settings.save.change')}</Button>
+                    <Button onClick={pickFolder}>
+                      {t(prefs.dest ? 'settings.save.change' : 'settings.save.pick')}
+                    </Button>
                   </span>
                 )}
               </div>
@@ -138,13 +135,15 @@ export const SettingsDialog = ({
                 <p className="m-0 text-[13px] text-pretty text-text-soft">
                   {t('settings.choices.body')}
                 </p>
-                <Button onClick={onResetChoices}>{t('settings.choices.reset')}</Button>
+                <Button onClick={onResetChoices} disabled={!onResetChoices}>
+                  {t('settings.choices.reset')}
+                </Button>
               </div>
             </Row>
           </div>
           <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line py-2 pr-3 pl-5">
             <span className="min-w-0 truncate text-[13px] text-text-soft">
-              {t('settings.about', version)}
+              {version && t('settings.about', version)}
             </span>
             <span className="flex shrink-0 gap-1">
               <Button

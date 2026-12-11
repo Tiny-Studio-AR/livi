@@ -33,7 +33,7 @@ export const Slider = ({
     </RadixSlider.Track>
     <RadixSlider.Thumb
       aria-label={label}
-      className="block size-4 rounded-full border border-line-strong bg-white shadow-raised"
+      className="block size-4 rounded-full border border-text-muted bg-white shadow-raised"
     />
   </RadixSlider.Root>
 )

@@ -5,6 +5,8 @@ import {
   canRun,
   compressOptions,
   defaultSettings,
+  fallbackFormat,
+  formatOf,
   goalsFor,
   restore,
   sideOf,
@@ -28,6 +30,15 @@ test('juntar pide dos archivos, o una imagen para pasarla a PDF', () => {
   assert.equal(canRun('join', counts(1, 0, 0)), true)
   assert.equal(canRun('join', counts(1, 1, 0)), true)
   assert.equal(canRun('join', counts(0, 2, 3)), true)
+})
+
+test('el formato de una imagen sale de su extensión, y el que lo reemplaza si no se escribe', () => {
+  assert.equal(formatOf('Foto.JPEG'), 'jpg')
+  assert.equal(formatOf('logo.webp'), 'webp')
+  assert.equal(formatOf('IMG_0042.heic'), null)
+  assert.equal(fallbackFormat('IMG_0042.heic'), 'jpg')
+  assert.equal(fallbackFormat('plano.tif'), 'png')
+  assert.equal(restore({ format: 'pdf' }).format, 'pdf')
 })
 
 test('un texto no se comprime ni se junta, pero sí cambia de formato', () => {

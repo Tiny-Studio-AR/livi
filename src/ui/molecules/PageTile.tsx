@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
-import { Maximize2, RotateCw, Trash2, Undo2 } from 'lucide-react'
+import { Check, Maximize2, RotateCw, Trash2, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import { IconButton, Tooltip } from '@/ui/atoms'
@@ -79,14 +79,21 @@ export const PageTile = ({
           onSelect(event.shiftKey)
         }}
         className={cn(
-          'flex aspect-square cursor-grab items-center justify-center rounded-control bg-subtle p-2 outline-none active:cursor-grabbing',
-          selected
-            ? 'ring-2 ring-brand focus-visible:ring-4'
-            : 'focus-visible:ring-2 focus-visible:ring-brand',
+          'relative flex aspect-square cursor-grab items-center justify-center rounded-control bg-subtle p-2 outline-offset-2 active:cursor-grabbing',
+          selected && 'ring-2 ring-brand',
           dragging && 'shadow-float',
         )}
       >
         <PageSheet src={thumb} ratio={ratio} rotate={rotate} fit="square" dimmed={removed} />
+        {/* Elegida lleva su marca: el aro solo se confunde con el del foco. */}
+        {selected && (
+          <span
+            aria-hidden
+            className="absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded-full bg-brand text-white"
+          >
+            <Check className="size-3.5 stroke-[2.5]" />
+          </span>
+        )}
       </div>
       <div className="mt-1.5 flex h-8 items-center justify-between pl-1">
         <span

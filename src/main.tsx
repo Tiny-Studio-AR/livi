@@ -1,7 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nContext, systemLanguage, translate } from '@/lib/i18n'
-import { saveInto } from '@/lib/jobs'
 import type { Prefs } from '@/lib/prefs'
 import { loadPrefs, savePrefs } from '@/lib/remember'
 import { useTheme } from '@/lib/theme'
@@ -14,28 +13,21 @@ const App = () => {
   const lang = prefs.language === 'auto' ? systemLanguage() : prefs.language
   const t = useMemo(() => translate(lang), [lang])
   useTheme(prefs.theme, true)
-  saveInto(prefs.dest)
 
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
 
-  const change = (patch: Partial<Prefs>) =>
-    setPrefs((current) => {
-      const next = { ...current, ...patch }
-      savePrefs(next)
-      return next
-    })
+  const change = (patch: Partial<Prefs>) => {
+    const next = { ...prefs, ...patch }
+    setPrefs(next)
+    savePrefs(next)
+  }
 
   return (
     <I18nContext.Provider value={t}>
       <TooltipProvider>
-        <MainWindow
-          locale={lang === 'es' ? 'es-AR' : 'en-US'}
-          lang={lang}
-          prefs={prefs}
-          onPrefs={change}
-        />
+        <MainWindow lang={lang} prefs={prefs} onPrefs={change} />
       </TooltipProvider>
     </I18nContext.Provider>
   )

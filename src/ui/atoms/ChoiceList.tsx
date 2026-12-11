@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { RadioGroup } from 'radix-ui'
+import { cn } from '@/lib/cn'
 
 type Choice<T extends string> = {
   value: T
@@ -13,6 +14,8 @@ type ChoiceListProps<T extends string> = {
   value: T
   options: Choice<T>[]
   onValueChange: (value: T) => void
+  /** En una ventana baja, solo la opción elegida muestra su explicación. */
+  dense?: boolean
 }
 
 /** Opciones una debajo de la otra, cada una con su explicación. Se elige una. */
@@ -21,6 +24,7 @@ export const ChoiceList = <T extends string>({
   value,
   options,
   onValueChange,
+  dense,
 }: ChoiceListProps<T>) => {
   const id = useId()
   return (
@@ -48,7 +52,10 @@ export const ChoiceList = <T extends string>({
             {option.hint && (
               <span
                 id={`${id}-${option.value}-hint`}
-                className="text-[13px] leading-[1.35] text-pretty text-text-soft"
+                className={cn(
+                  'text-[13px] leading-[1.35] text-pretty [overflow-wrap:anywhere] text-text-soft',
+                  dense && '[@media(max-height:680px)]:group-data-[state=unchecked]:hidden',
+                )}
               >
                 {option.hint}
               </span>

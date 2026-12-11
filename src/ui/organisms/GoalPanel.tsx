@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import {
   canRun,
-  compressOptions,
+  fileKinds,
   formatLabel,
   formats,
+  imageTargets,
   levels,
   pdfTargets,
   presets,
@@ -16,20 +17,14 @@ import {
   type Side,
 } from '@/lib/goals'
 import { useT, type Translate } from '@/lib/i18n'
-import type { FileKind } from '@/lib/ipc'
 import type { ImageFormat } from '@/lib/jobs'
 import { ChoiceList, Select, Slider, TextField } from '@/ui/atoms'
 import { PixelField } from '@/ui/molecules'
 import { ActionPanel, type ActionResult } from './ActionPanel'
 
-const kinds: FileKind[] = ['image', 'pdf', 'text']
-
-/** Hay imágenes en un formato que Livi abre pero no escribe, y en qué salen. */
-export type Turns = { png: boolean; jpg: boolean }
-
 /** "2 imágenes y 1 PDF": los archivos que el objetivo va a tocar. */
 const naming = (goal: Goal, counts: Counts, t: Translate) => {
-  const parts = kinds
+  const parts = fileKinds
     .filter((kind) => touches(goal, kind) && counts[kind] > 0)
     .map((kind) =>
       counts[kind] === 1 ? t(`count.${kind}.one`) : t(`count.${kind}.many`, counts[kind]),
@@ -38,77 +33,46 @@ const naming = (goal: Goal, counts: Counts, t: Translate) => {
   return `${parts.slice(0, -1).join(', ')} ${t('list.and')} ${parts[parts.length - 1]}`
 }
 
-/** Lo que las opciones no dicen: qué cambia de formato y dónde queda lo nuevo. */
-const describe = (
-  goal: Goal,
-  counts: Counts,
-  settings: Settings,
-  turns: Turns,
-  folder: string | undefined,
-  t: Translate,
-) => {
-  const parts: string[] = []
+/** Una imagen sola no se junta con nada: pasa a PDF. */
+const single = (counts: Counts) => counts.image === 1 && counts.pdf === 0
+
+/** Dónde queda lo nuevo. Lo que le pasa a cada archivo ya lo dice su fila. */
+const describe = (goal: Goal, counts: Counts, folder: string | undefined, t: Translate) => {
   const keep = folder ? t('describe.keepIn', folder) : t('describe.keep')
-  const turned = () => {
-    if (turns.png) parts.push(t('describe.asPng'))
-    if (turns.jpg) parts.push(t('describe.asJpg'))
-  }
-  switch (goal) {
-    case 'shrink':
-      if (counts.image && compressOptions(settings).format === null) turned()
-      parts.push(keep)
-      break
-    case 'join':
-      if (!canRun(goal, counts)) return t('describe.join.needs')
-      parts.push(folder ? t('describe.joinIn', folder) : t('describe.join'))
-      if (counts.image) parts.push(t('describe.join.images'))
-      if (counts.image + counts.pdf > 1) parts.push(t('describe.reorder'))
-      break
-    case 'convert':
-      if (counts.text) parts.push(t('describe.text'))
-      parts.push(keep)
-      break
-    case 'resize':
-      parts.push(t('describe.resize.note'))
-      turned()
-      parts.push(keep)
-      break
-    case 'pages':
-      break
-  }
-  return parts.join(' ')
+  if (goal !== 'join' || single(counts)) return keep
+  if (!canRun(goal, counts)) return t('describe.join.needs')
+  return `${folder ? t('describe.joinIn', folder) : t('describe.join')} ${t('describe.reorder')}`
 }
 
 /** Lo que aparece al elegir una opción se acerca solo, por si quedó debajo del borde. */
 const Reveal = ({ on, children }: { on: string | boolean; children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null)
-  const first = useRef(true)
+  const seen = useRef(on)
   useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
+    if (seen.current === on) return
+    seen.current = on
     if (on) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [on])
   return (
-    <div ref={ref} className="scroll-my-4">
+    <div ref={ref} className="scroll-my-4 empty:hidden">
       {children}
     </div>
   )
 }
 
+/** Los pasos siguen la cuenta de la lista de archivos, que es el 1. */
 const Step = ({
   number,
   title,
   children,
 }: {
-  number?: number
+  number: number
   title: string
   children: ReactNode
 }) => (
   <section className="flex flex-col gap-2">
-    <h2 className="m-0 px-2.5 text-[15px] font-medium text-text">
-      {number ? `${number}. ${title}` : title}
+    <h2 className="m-0 px-2.5 text-[16px] leading-6 font-semibold text-text">
+      {number}. {title}
     </h2>
     {children}
   </section>
@@ -135,7 +99,6 @@ type GoalPanelProps = {
   goal: Goal
   counts: Counts
   settings: Settings
-  turns: Turns
   /** El nombre de la carpeta donde va todo lo nuevo, si se eligió una en Configuración. */
   folder?: string
   /** El nombre del PDF al juntar: lo escrito y el que lleva si no se escribe nada. */
@@ -158,7 +121,6 @@ export const GoalPanel = ({
   goal,
   counts,
   settings,
-  turns,
   folder,
   join,
   running,
@@ -172,11 +134,14 @@ export const GoalPanel = ({
 }: GoalPanelProps) => {
   const t = useT()
   const ready = pages ? pages.ready : canRun(goal, counts)
+  const alone = single(counts)
   const runLabel = pages
     ? t('run.pages')
-    : ready
-      ? t(`run.${goal}`, naming(goal, counts, t))
-      : t(`goal.${goal}`)
+    : !ready
+      ? t(`goal.${goal}`)
+      : goal === 'join' && alone
+        ? t('run.join.one')
+        : t(`run.${goal}`, naming(goal, counts, t))
   const { custom } = settings
   const setCustom = (next: Partial<Settings['custom']>) =>
     onSettings({ ...settings, custom: { ...custom, ...next } })
@@ -191,6 +156,7 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={mixed ? t('field.images') : undefined}>
                 <ChoiceList
+                  dense
                   label={t('field.images')}
                   value={settings.preset}
                   options={presets.map((preset) => ({
@@ -253,6 +219,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={mixed ? t('field.pdf') : undefined}>
                 <ChoiceList
+                  dense
                   label={t('field.pdf')}
                   value={settings.level}
                   options={levels.map((level) => ({
@@ -268,15 +235,19 @@ export const GoalPanel = ({
         )
       case 'join':
         return ready ? (
-          <div className="px-2.5">
+          <div className="flex flex-col gap-1.5 px-2.5">
             <TextField
               label={t('field.namePdf')}
               value={join.name}
-              placeholder={join.fallback}
               unit=".pdf"
               maxLength={120}
               onValueChange={join.onName}
             />
+            {!join.name.trim() && (
+              <p className="m-0 text-[13px] text-pretty [overflow-wrap:anywhere] text-text-soft">
+                {t('field.namePdf.hint', `${join.fallback}.pdf`)}
+              </p>
+            )}
           </div>
         ) : null
       case 'convert':
@@ -286,9 +257,10 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={t('field.imagesTo')}>
                 <ChoiceList
+                  dense
                   label={t('field.imagesTo')}
                   value={settings.format}
-                  options={formats.map((format) => ({
+                  options={imageTargets.map((format) => ({
                     value: format,
                     label: formatLabel(format),
                     hint: t(`hint.format.${format}`),
@@ -300,6 +272,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={t('field.pdfTo')}>
                 <ChoiceList
+                  dense
                   label={t('field.pdfTo')}
                   value={settings.pdfTo}
                   options={pdfTargets.map((to) => ({
@@ -317,6 +290,7 @@ export const GoalPanel = ({
         return (
           <Group>
             <ChoiceList
+              dense
               label={t('step.resize')}
               value={String(settings.side)}
               options={[...sides, 'custom' as const].map((side) => ({
@@ -359,34 +333,35 @@ export const GoalPanel = ({
       {/* Mientras corre una tarea, las opciones quedan quietas. */}
       <fieldset
         disabled={running}
-        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-5 pb-6"
+        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-3.5 pb-6 [scrollbar-gutter:stable]"
       >
-        <Step number={second ? 1 : undefined} title={t('step.goal')}>
+        <Step number={2} title={t('step.goal')}>
           <ChoiceList
+            dense
             label={t('step.goal')}
             value={goal}
             options={goals.map((option) => ({
               value: option,
               label: t(`goal.${option}`),
-              hint: t(`hint.goal.${option}`),
+              hint: t(option === 'join' && alone ? 'hint.goal.join.one' : `hint.goal.${option}`),
             }))}
             onValueChange={onGoal}
           />
         </Step>
         {second && (
           <Reveal on={goal}>
-            <Step number={2} title={t(`step.${goal}`)}>
+            <Step number={3} title={t(`step.${goal}`)}>
               <div className="flex flex-col gap-4">{second}</div>
             </Step>
           </Reveal>
         )}
       </fieldset>
       <ActionPanel
-        summary={pages ? pages.summary : describe(goal, counts, settings, turns, folder, t)}
+        summary={pages ? pages.summary : describe(goal, counts, folder, t)}
         runLabel={runLabel}
         running={running}
         progress={pages ? undefined : progress}
-        busyLabel={t('pages.saving')}
+        busyLabel={goal === 'pages' ? t('pages.saving') : t(`running.${goal}`)}
         disabled={!ready}
         result={result}
         onRun={onRun}

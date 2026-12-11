@@ -1,5 +1,6 @@
 //! Corre una tarea sobre muchos archivos en paralelo y avisa a la ventana cómo va
-//! cada uno. El resultado se guarda al lado del original, sin pisarlo nunca.
+//! cada uno. El resultado se guarda al lado del original o en la carpeta elegida,
+//! sin pisar nunca un archivo que ya existe.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -41,6 +42,8 @@ pub enum JobError {
     Decode,
     Encode,
     Write,
+    /// La carpeta elegida para guardar no está y no se pudo crear (un disco desconectado).
+    Folder,
     /// A Windows le falta la extensión para abrir esa imagen (HEIC, AVIF).
     Codec,
     /// PDF con contraseña.
@@ -150,6 +153,24 @@ fn dest_of(raw: &Option<String>) -> Option<&Path> {
     raw.as_deref()
         .filter(|folder| !folder.trim().is_empty())
         .map(Path::new)
+}
+
+/// La carpeta elegida, lista para recibir archivos. Si la borraron se vuelve a crear;
+/// si no se puede, la tarea no empieza: mejor avisar antes que después de trabajar.
+fn ready_dest(raw: &Option<String>) -> Result<Option<&Path>, JobError> {
+    let Some(folder) = dest_of(raw) else {
+        return Ok(None);
+    };
+    fs::create_dir_all(folder).map_err(|_| JobError::Folder)?;
+    Ok(Some(folder))
+}
+
+/// Ningún archivo llegó a empezar: todos reciben el mismo error.
+fn fail_all(app: &AppHandle, job_id: u32, paths: &[String], error: JobError) {
+    for path in paths {
+        let failed = Progress::from_result(job_id, path, Err(error));
+        let _ = app.emit(PROGRESS_EVENT, failed);
+    }
 }
 
 /// Un nombre escrito por la persona, sin lo que Windows no acepta en un archivo.
@@ -352,12 +373,12 @@ fn pdf_one(
     dest: Option<&Path>,
     stop: Stop,
 ) -> Result<Option<Saved>, JobError> {
-    let input_path = &place(Path::new(path), dest);
+    let beside = &place(Path::new(path), dest);
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     match operation {
         PdfOperation::Rotate { turn } => {
             let out = pdf::rotate(&input, turn)?;
-            let target = save_beside(input_path, suffix, "pdf", &out)?;
+            let target = save_beside(beside, suffix, "pdf", &out)?;
             // Girar no cambia el peso de verdad: no se muestra la diferencia.
             Ok(Some(Saved {
                 path: target,
@@ -366,7 +387,7 @@ fn pdf_one(
         }
         PdfOperation::Split => {
             // Una sola página no se separa: no llega a escribirse nada.
-            let mut parts = Numbered::new(input_path, suffix, "pdf", stop);
+            let mut parts = Numbered::new(beside, suffix, "pdf", stop);
             let split = pdf::split_each(&input, |index, total, part| {
                 parts.write(index, total, &part)
             });
@@ -379,14 +400,14 @@ fn pdf_one(
             if out.len() >= input.len() {
                 return Ok(None);
             }
-            let target = save_beside(input_path, suffix, "pdf", &out)?;
+            let target = save_beside(beside, suffix, "pdf", &out)?;
             Ok(Some(Saved {
                 path: target,
                 bytes: Some(out.len() as u64),
             }))
         }
         PdfOperation::Images { format } => {
-            let mut pages = Numbered::new(input_path, suffix, format.extension(), stop);
+            let mut pages = Numbered::new(beside, suffix, format.extension(), stop);
             let rendered = crate::preview::render_each(path, format, |index, total, page| {
                 pages.write(index, total, &page)
             });
@@ -399,7 +420,7 @@ fn pdf_one(
 /// Junta varios archivos en uno: unir PDF, imágenes a PDF.
 type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
 
-/// Junta varios archivos en un PDF al lado del primero. Con `name` lleva ese
+/// Junta varios archivos en un PDF, al lado del primero o en `dest`. Con `name` lleva ese
 /// nombre; si no, el del primero con el sufijo.
 fn combine_all(
     paths: &[String],
@@ -430,6 +451,21 @@ fn combine_all(
         ),
         None => save_beside(first, suffix, "pdf", &out),
     }
+}
+
+/// Una imagen en su propio PDF de una página.
+fn image_to_pdf(
+    path: &str,
+    suffix: &str,
+    dest: Option<&Path>,
+    stop: Stop,
+) -> Result<Option<Saved>, JobError> {
+    let one = [path.to_owned()];
+    let target = combine_all(&one, convert::images_to_pdf, suffix, None, dest, stop)?;
+    Ok(Some(Saved {
+        path: target,
+        bytes: None,
+    }))
 }
 
 /// Corre `work` sobre cada archivo y le avisa a la ventana cómo le fue.
@@ -466,8 +502,12 @@ pub async fn process_images(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
         run_each(&app, job_id, &paths, |path, _| {
-            image_one(path, &options, lighter, &suffix, dest_of(&dest))
+            image_one(path, &options, lighter, &suffix, dest)
         });
     })
     .await
@@ -481,7 +521,7 @@ pub struct EditedPdf {
     pub bytes: u64,
 }
 
-/// Guarda al lado del original un PDF con las páginas reordenadas, giradas o quitadas.
+/// Guarda un PDF nuevo con las páginas reordenadas, giradas o quitadas.
 #[tauri::command]
 pub async fn edit_pdf(
     path: String,
@@ -491,9 +531,10 @@ pub async fn edit_pdf(
     dest: Option<String>,
 ) -> Result<EditedPdf, JobError> {
     tauri::async_runtime::spawn_blocking(move || {
+        let dest = ready_dest(&dest)?;
         let input = fs::read(&path).map_err(|_| JobError::Read)?;
         let out = guarded(|| pdf::edit(&input, &pages, total))?;
-        let beside = place(Path::new(&path), dest_of(&dest));
+        let beside = place(Path::new(&path), dest);
         let target = save_beside(&beside, &suffix_of(&suffix), "pdf", &out)?;
         Ok(EditedPdf {
             path: target.to_string_lossy().into_owned(),
@@ -504,10 +545,9 @@ pub async fn edit_pdf(
     .map_err(|_| JobError::Write)?
 }
 
-/// PDF o texto a Markdown, al lado del original. Un `.md` ya está en Markdown.
+/// PDF o texto a Markdown. Un `.md` ya está en Markdown.
 fn markdown_one(path: &str, suffix: &str, dest: Option<&Path>) -> Result<Option<Saved>, JobError> {
-    let input_path = &place(Path::new(path), dest);
-    let extension = input_path
+    let extension = Path::new(path)
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
@@ -520,7 +560,7 @@ fn markdown_one(path: &str, suffix: &str, dest: Option<&Path>) -> Result<Option<
     } else {
         markdown::text_to_markdown(&markdown::decode_text(&input))
     };
-    let target = save_beside(input_path, suffix, "md", out.as_bytes())?;
+    let target = save_beside(&place(Path::new(path), dest), suffix, "md", out.as_bytes())?;
     Ok(Some(Saved {
         path: target,
         bytes: None,
@@ -537,8 +577,35 @@ pub async fn to_markdown(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
         run_each(&app, job_id, &paths, |path, _| {
-            markdown_one(path, &suffix, dest_of(&dest))
+            markdown_one(path, &suffix, dest)
+        });
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Cada imagen pasa a un PDF con su mismo nombre.
+#[tauri::command]
+pub async fn images_to_pdfs(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    suffix: String,
+    dest: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let suffix = suffix_of(&suffix);
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
+        run_each(&app, job_id, &paths, |path, stop| {
+            image_to_pdf(path, &suffix, dest, stop)
         });
     })
     .await
@@ -556,15 +623,19 @@ pub async fn process_pdfs(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
         run_each(&app, job_id, &paths, |path, stop| {
-            pdf_one(path, operation, &suffix, dest_of(&dest), stop)
+            pdf_one(path, operation, &suffix, dest, stop)
         });
     })
     .await
     .map_err(|error| error.to_string())
 }
 
-/// Junta PDF e imágenes en un solo PDF, al lado del primero.
+/// Junta PDF e imágenes en un solo PDF.
 #[tauri::command]
 pub async fn join_files(
     app: AppHandle,
@@ -589,19 +660,18 @@ async fn combine_job(
     dest: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
         for path in &paths {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
         }
         let cancelled = app.state::<Cancelled>();
         let result = guarded(|| {
-            combine_all(
-                &paths,
-                combine,
-                &suffix,
-                name.as_deref(),
-                dest_of(&dest),
-                &|| cancelled.is(job_id),
-            )
+            combine_all(&paths, combine, &suffix, name.as_deref(), dest, &|| {
+                cancelled.is(job_id)
+            })
         });
         if result
             .as_ref()
@@ -671,7 +741,90 @@ mod tests {
             .unwrap();
         assert_eq!(saved.path, to.join("notas-convertido.md"));
         assert_eq!(fs::read_dir(&from).unwrap().count(), 1);
-        assert_eq!(place(&note, None), note);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn same_names_from_two_folders_do_not_step_on_each_other() {
+        let root = std::env::temp_dir().join(format!("livi-mismo-nombre-{}", std::process::id()));
+        let (first, second, to) = (root.join("a"), root.join("b"), root.join("salida"));
+        for folder in [&first, &second, &to] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        for folder in [&first, &second] {
+            fs::write(folder.join("notas.txt"), "Lista\n- uno\n").unwrap();
+        }
+        let save = |folder: &Path| {
+            let note = folder.join("notas.txt");
+            markdown_one(&note.to_string_lossy(), "convertido", Some(&to))
+                .unwrap()
+                .unwrap()
+                .path
+        };
+        assert_eq!(save(&first), to.join("notas-convertido.md"));
+        assert_eq!(save(&second), to.join("notas-convertido-2.md"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_folder_of_the_original_as_destination_keeps_the_original() {
+        let root = std::env::temp_dir().join(format!("livi-misma-carpeta-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let photo = root.join("foto.png");
+        image::RgbImage::from_fn(64, 64, |x, y| image::Rgb([x as u8 * 3, y as u8 * 3, 90]))
+            .save(&photo)
+            .unwrap();
+        let before = fs::read(&photo).unwrap();
+        let options = ImageOptions {
+            format: Some(Format::Png),
+            quality: 80,
+            max_side: Some(32),
+        };
+
+        let saved = image_one(
+            &photo.to_string_lossy(),
+            &options,
+            false,
+            "tamano",
+            Some(&root),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(saved.path, root.join("foto-tamano.png"));
+        assert_eq!(fs::read(&photo).unwrap(), before);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn each_image_gets_its_own_pdf_and_stays_where_it_was() {
+        let root = std::env::temp_dir().join(format!("livi-foto-pdf-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let photo = root.join("comprobante.png");
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 120, 40]))
+            .save(&photo)
+            .unwrap();
+
+        let saved = image_to_pdf(&photo.to_string_lossy(), "convertido", None, &|| false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.path, root.join("comprobante-convertido.pdf"));
+        let pdf = lopdf::Document::load(&saved.path).unwrap();
+        assert_eq!(pdf.get_pages().len(), 1);
+        assert!(photo.exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_folder_that_was_deleted_comes_back() {
+        let root = std::env::temp_dir().join(format!("livi-carpeta-{}", std::process::id()));
+        let gone = Some(root.join("ya no está").to_string_lossy().into_owned());
+        assert_eq!(
+            ready_dest(&gone).unwrap(),
+            Some(root.join("ya no está").as_path())
+        );
+        assert!(root.join("ya no está").is_dir());
+        assert_eq!(ready_dest(&None).unwrap(), None);
+        assert_eq!(ready_dest(&Some("  ".into())).unwrap(), None);
         fs::remove_dir_all(&root).unwrap();
     }
 

@@ -28,3 +28,8 @@ test('escribiendo un nombre, pegar, borrar y deshacer son del campo', () => {
   assert.equal(shortcutOf(press('Delete'), true), null)
   assert.equal(shortcutOf(press('Enter', true), true), 'run')
 })
+
+test('F6 cambia de zona también desde un campo de texto', () => {
+  assert.equal(shortcutOf(press('F6'), false), 'region')
+  assert.equal(shortcutOf(press('F6'), true), 'region')
+})

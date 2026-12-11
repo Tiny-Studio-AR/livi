@@ -33,6 +33,7 @@ pub fn run() {
             jobs::process_images,
             jobs::process_pdfs,
             jobs::join_files,
+            jobs::images_to_pdfs,
             jobs::edit_pdf,
             jobs::to_markdown,
             jobs::cancel_job,

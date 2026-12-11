@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { savingInto } from '@/lib/jobs'
+import type { Dest } from '@/lib/jobs'
 
 export type PageSize = { width: number; height: number }
 
@@ -40,5 +40,10 @@ export const pdfThumbnails = async (path: string, indexes: number[], width: numb
 }
 
 /** Si falla, rechaza con un código de JobError. */
-export const editPdf = (path: string, pages: PageEdit[], total: number, suffix: string) =>
-  invoke<EditedPdf>('edit_pdf', { path, pages, total, suffix, dest: savingInto() })
+export const editPdf = (
+  path: string,
+  pages: PageEdit[],
+  total: number,
+  suffix: string,
+  dest: Dest,
+) => invoke<EditedPdf>('edit_pdf', { path, pages, total, suffix, dest })

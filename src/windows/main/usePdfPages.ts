@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react'
-import type { JobError } from '@/lib/jobs'
+import type { Dest, JobError } from '@/lib/jobs'
 import {
   editPdf,
   pdfPages,
@@ -29,7 +29,7 @@ type Loader = {
 }
 
 /** Páginas de un PDF con sus miniaturas y lo que se va cambiando antes de guardar. */
-export const usePdfPages = (path: string | null, suffix: string) => {
+export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => {
   const [sizes, setSizes] = useState<PageSize[]>([])
   const [thumbs, setThumbs] = useState<Record<number, string>>({})
   const [items, setItems] = useState<PageItem[]>([])
@@ -201,7 +201,7 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     setSaving(true)
     let outcome: EditedPdf | { error: JobError }
     try {
-      outcome = await editPdf(path, kept, sizes.length, suffix)
+      outcome = await editPdf(path, kept, sizes.length, suffix, dest)
     } catch (error) {
       outcome = { error: error as JobError }
     }
@@ -232,6 +232,7 @@ export const usePdfPages = (path: string | null, suffix: string) => {
     selectAll,
     unselect,
     undo,
+    canUndo: history.length > 0,
     turnSelected,
     removeSelected,
     turn,
