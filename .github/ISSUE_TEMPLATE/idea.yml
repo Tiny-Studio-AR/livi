@@ -1,0 +1,15 @@
+name: Idea
+description: Something Livi could do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: Tell us the situation before the solution. It helps us find the simplest way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How you imagine it

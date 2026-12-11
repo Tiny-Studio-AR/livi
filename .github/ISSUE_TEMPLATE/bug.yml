@@ -1,0 +1,41 @@
+name: Something doesn't work
+description: A file that fails, a result that looks wrong, or something that behaves oddly.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. A screenshot helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Drop a photo taken with the phone
+        2. Compress for WhatsApp
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: The file
+      description: Type, size and where it came from. Don't attach private files.
+      placeholder: JPG, 4 MB, from an iPhone
+  - type: input
+    id: version
+    attributes:
+      label: Livi version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
