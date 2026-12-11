@@ -68,6 +68,47 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
 - **A tu manera.** En español o en inglés, claro u oscuro. Livi sigue a
   Windows salvo que elijas otra cosa en Configuración.
 
+## Usarlo desde un asistente de IA
+
+Livi también trabaja para un asistente como Claude, por el Model Context
+Protocol (MCP). Pedís con tus palabras ("achicá estas fotos y juntalas en un
+PDF") y el asistente se lo pide a Livi, que lo hace en tu compu con las mismas
+reglas que la ventana: archivos nuevos, originales sin tocar y nada que se
+suba. Livi le pasa al asistente rutas y pesos, nunca el contenido de un
+archivo.
+
+Livi se abre con `--mcp` desde la configuración del asistente. En Claude
+Desktop, en `claude_desktop_config.json`, con la ruta donde está instalado:
+
+```json
+{
+  "mcpServers": {
+    "livi": {
+      "command": "C:\\Users\\VOS\\AppData\\Local\\Livi\\livi.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+En Claude Code:
+
+```
+claude mcp add livi -- "%LOCALAPPDATA%\Livi\livi.exe" --mcp
+```
+
+| Herramienta      | Qué hace                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `list_files`     | Dice qué archivos puede abrir Livi, de qué tipo son, cuánto pesan y cuántas páginas tienen.          |
+| `compress_files` | Baja el peso de imágenes y PDF.                                                                      |
+| `convert_files`  | Imágenes a otro formato o a PDF; PDF a imágenes, a Markdown o a un PDF por página; texto a Markdown. |
+| `resize_images`  | Achica imágenes según su lado mayor.                                                                 |
+| `join_into_pdf`  | Junta PDF e imágenes en un solo PDF.                                                                 |
+| `edit_pdf_pages` | Guarda un PDF nuevo con las páginas reordenadas, giradas o quitadas.                                 |
+
+Funciona con la versión que se instala desde GitHub. La de Microsoft Store
+todavía no se puede abrir desde otro programa.
+
 ## Privacidad
 
 Livi funciona sin internet. No tiene cuentas, analíticas ni telemetría, y tus

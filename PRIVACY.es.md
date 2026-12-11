@@ -21,6 +21,14 @@ Lo único que recuerda es lo último que elegiste (por ejemplo, "Para WhatsApp")
 y tu configuración (idioma, tema y esa carpeta), y queda en tu compu. Si pegás archivos con Ctrl+V, lee del portapapeles nada
 más que la lista de archivos copiados.
 
+## Usar Livi desde un asistente de IA
+
+Si conectás Livi a un asistente de IA (el modo `--mcp`), Livi sigue sin hacer
+conexiones ni subir nada. Recibe del asistente rutas de archivos y le responde
+con las rutas y los pesos de los archivos nuevos, no con su contenido. Lo que
+el asistente lea o mande por su cuenta depende de ese programa y de su propia
+política de privacidad.
+
 ## Conexiones que hace Livi
 
 - **Versión de Microsoft Store:** ninguna. Las actualizaciones las maneja la

@@ -71,7 +71,7 @@ pub fn cancel_job(state: State<'_, Cancelled>, job_id: u32) {
 }
 
 /// Dice si hay que dejar de trabajar.
-type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
+pub(crate) type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -122,10 +122,10 @@ impl Progress {
     }
 }
 
-struct Saved {
-    path: PathBuf,
+pub(crate) struct Saved {
+    pub path: PathBuf,
     /// Peso del resultado; `None` cuando es una carpeta o lo comparten varios archivos.
-    bytes: Option<u64>,
+    pub bytes: Option<u64>,
 }
 
 /// `foto.png` → `foto-comprimido.webp`, `foto-comprimido-2.webp`... el primero que no
@@ -157,7 +157,7 @@ fn dest_of(raw: &Option<String>) -> Option<&Path> {
 
 /// La carpeta elegida, lista para recibir archivos. Si la borraron se vuelve a crear;
 /// si no se puede, la tarea no empieza: mejor avisar antes que después de trabajar.
-fn ready_dest(raw: &Option<String>) -> Result<Option<&Path>, JobError> {
+pub(crate) fn ready_dest(raw: &Option<String>) -> Result<Option<&Path>, JobError> {
     let Some(folder) = dest_of(raw) else {
         return Ok(None);
     };
@@ -229,11 +229,11 @@ fn save_new(target_of: impl Fn(u32) -> PathBuf, bytes: &[u8]) -> Result<PathBuf,
 
 /// Corre una tarea sobre un archivo sin que un error inesperado en una librería
 /// cierre la app: ese archivo queda marcado como dañado y el resto sigue.
-fn guarded<T>(work: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
+pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err(JobError::Decode))
 }
 
-fn for_each_parallel(items: &[String], stop: Stop, work: impl Fn(&str) + Sync) {
+pub(crate) fn for_each_parallel(items: &[String], stop: Stop, work: impl Fn(&str) + Sync) {
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -254,7 +254,7 @@ fn for_each_parallel(items: &[String], stop: Stop, work: impl Fn(&str) + Sync) {
 }
 
 /// Con `lighter` (comprimir) nunca se guarda algo que pese igual o más que el original.
-fn image_one(
+pub(crate) fn image_one(
     path: &str,
     options: &ImageOptions,
     lighter: bool,
@@ -366,7 +366,7 @@ impl<'a> Numbered<'a> {
     }
 }
 
-fn pdf_one(
+pub(crate) fn pdf_one(
     path: &str,
     operation: PdfOperation,
     suffix: &str,
@@ -418,11 +418,11 @@ fn pdf_one(
 }
 
 /// Junta varios archivos en uno: unir PDF, imágenes a PDF.
-type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
+pub(crate) type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
 
 /// Junta varios archivos en un PDF, al lado del primero o en `dest`. Con `name` lleva ese
 /// nombre; si no, el del primero con el sufijo.
-fn combine_all(
+pub(crate) fn combine_all(
     paths: &[String],
     combine: Combine,
     suffix: &str,
@@ -454,7 +454,7 @@ fn combine_all(
 }
 
 /// Una imagen en su propio PDF de una página.
-fn image_to_pdf(
+pub(crate) fn image_to_pdf(
     path: &str,
     suffix: &str,
     dest: Option<&Path>,
@@ -521,6 +521,28 @@ pub struct EditedPdf {
     pub bytes: u64,
 }
 
+/// Un PDF nuevo con las páginas elegidas, en ese orden y con su giro. `total` es
+/// cuántas páginas vio quien las eligió; sin él vale la cuenta del propio PDF.
+pub(crate) fn pages_one(
+    path: &str,
+    pages: &[PageEdit],
+    total: Option<usize>,
+    suffix: &str,
+    dest: Option<&Path>,
+) -> Result<Saved, JobError> {
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    let total = match total {
+        Some(total) => total,
+        None => pdf::page_count(&input)?,
+    };
+    let out = pdf::edit(&input, pages, total)?;
+    let target = save_beside(&place(Path::new(path), dest), suffix, "pdf", &out)?;
+    Ok(Saved {
+        path: target,
+        bytes: Some(out.len() as u64),
+    })
+}
+
 /// Guarda un PDF nuevo con las páginas reordenadas, giradas o quitadas.
 #[tauri::command]
 pub async fn edit_pdf(
@@ -532,13 +554,11 @@ pub async fn edit_pdf(
 ) -> Result<EditedPdf, JobError> {
     tauri::async_runtime::spawn_blocking(move || {
         let dest = ready_dest(&dest)?;
-        let input = fs::read(&path).map_err(|_| JobError::Read)?;
-        let out = guarded(|| pdf::edit(&input, &pages, total))?;
-        let beside = place(Path::new(&path), dest);
-        let target = save_beside(&beside, &suffix_of(&suffix), "pdf", &out)?;
+        let suffix = suffix_of(&suffix);
+        let saved = guarded(|| pages_one(&path, &pages, Some(total), &suffix, dest))?;
         Ok(EditedPdf {
-            path: target.to_string_lossy().into_owned(),
-            bytes: out.len() as u64,
+            path: saved.path.to_string_lossy().into_owned(),
+            bytes: saved.bytes.unwrap_or_default(),
         })
     })
     .await
@@ -546,7 +566,11 @@ pub async fn edit_pdf(
 }
 
 /// PDF o texto a Markdown. Un `.md` ya está en Markdown.
-fn markdown_one(path: &str, suffix: &str, dest: Option<&Path>) -> Result<Option<Saved>, JobError> {
+pub(crate) fn markdown_one(
+    path: &str,
+    suffix: &str,
+    dest: Option<&Path>,
+) -> Result<Option<Saved>, JobError> {
     let extension = Path::new(path)
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

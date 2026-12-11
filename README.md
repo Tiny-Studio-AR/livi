@@ -67,6 +67,47 @@ or in a folder you choose, with what was done in their name (`-compressed`,
 - **Your way.** Spanish or English, light or dark. Livi follows Windows unless
   you choose otherwise in Settings.
 
+## Use it from an AI assistant
+
+Livi also works for an assistant such as Claude, through the Model Context
+Protocol (MCP). You ask in your own words ("make these photos lighter and join
+them into one PDF") and the assistant asks Livi, which does it on your computer
+with the same rules as the window: new files, originals untouched, nothing
+uploaded. Livi gives the assistant paths and sizes, never the contents of a
+file.
+
+Start Livi with `--mcp` from the assistant's settings. In Claude Desktop, in
+`claude_desktop_config.json`, with the path where Livi is installed:
+
+```json
+{
+  "mcpServers": {
+    "livi": {
+      "command": "C:\\Users\\YOU\\AppData\\Local\\Livi\\livi.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+In Claude Code:
+
+```
+claude mcp add livi -- "%LOCALAPPDATA%\Livi\livi.exe" --mcp
+```
+
+| Tool             | What it does                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `list_files`     | Says which files Livi can open, their kind, size and pages.                                         |
+| `compress_files` | Makes images and PDFs lighter.                                                                      |
+| `convert_files`  | Images to another format or to PDF; PDFs to images, Markdown or one PDF per page; text to Markdown. |
+| `resize_images`  | Makes images smaller by their longest side.                                                         |
+| `join_into_pdf`  | Joins PDFs and images into one PDF.                                                                 |
+| `edit_pdf_pages` | Saves a new PDF with the pages reordered, rotated or removed.                                       |
+
+This works with the version installed from GitHub. The Microsoft Store version
+cannot be started by another program yet.
+
 ## Privacy
 
 Livi works offline. It has no accounts, analytics or telemetry, and your files

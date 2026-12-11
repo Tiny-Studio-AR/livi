@@ -38,6 +38,11 @@ fn load(bytes: &[u8]) -> Result<Document, JobError> {
     Ok(document)
 }
 
+/// Cuántas páginas tiene.
+pub fn page_count(bytes: &[u8]) -> Result<usize, JobError> {
+    Ok(load(bytes)?.get_pages().len())
+}
+
 /// Escribe el PDF compacto: los objetos chicos van juntos y comprimidos, como
 /// los guarda cualquier programa actual (PDF 1.5). Baja el peso sin tocar el contenido.
 pub fn write(document: &mut Document) -> Result<Vec<u8>, JobError> {

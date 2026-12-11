@@ -74,6 +74,13 @@ First version.
   pages: Ctrl+A, Del, Esc and Ctrl+Z.
 - Spanish and English, light and dark.
 
+### AI assistants
+
+- Livi works for an assistant through the Model Context Protocol: start it with
+  `--mcp` and it offers compress, convert, resize, join and edit pages as
+  tools. Same rules as the window: new files, originals untouched, no
+  connections. The assistant gets paths and sizes, never file contents.
+
 ### Windows
 
 - Drop files or whole folders on the window.

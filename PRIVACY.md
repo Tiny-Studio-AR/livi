@@ -23,6 +23,14 @@ WhatsApp") and your settings (language, theme and that folder), and they stay
 on your computer. If you paste files with Ctrl+V, it
 reads only the list of copied files from the clipboard.
 
+## Using Livi from an AI assistant
+
+If you connect Livi to an AI assistant (the `--mcp` mode), Livi still makes no
+connections and uploads nothing. It receives file paths from the assistant and
+answers with the paths and sizes of the new files, not with their contents.
+What the assistant itself reads or sends is up to that program and its own
+privacy policy.
+
 ## Connections Livi makes
 
 - **Microsoft Store version:** none. Updates are handled by the Store, under

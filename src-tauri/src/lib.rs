@@ -5,6 +5,7 @@ mod images;
 mod jobs;
 mod launch;
 mod markdown;
+mod mcp;
 mod pdf;
 mod preview;
 mod store;
@@ -13,6 +14,10 @@ mod winimage;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
+    // Con `--mcp` no hay ventana: Livi atiende a un asistente por la entrada estándar.
+    if args.iter().skip(1).any(|arg| arg == "--mcp") {
+        return mcp::serve(std::io::stdin().lock(), std::io::stdout().lock());
+    }
     let cwd = std::env::current_dir().unwrap_or_default();
 
     tauri::Builder::default()
