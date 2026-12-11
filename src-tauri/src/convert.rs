@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use crate::images::{self, Format};
 use crate::jobs::JobError;
+use crate::winimage;
 
 /// Ancho de página A4 en puntos: cada imagen ocupa una página de ese ancho.
 const PAGE_WIDTH: f32 = 595.28;
@@ -51,6 +52,41 @@ fn jpeg_channels(bytes: &[u8]) -> Option<u8> {
     None
 }
 
+/// Calidad de una foto que hay que volver a armar para meterla en un PDF.
+const PHOTO_QUALITY: u8 = 90;
+
+/// Cómo entra una imagen en un PDF.
+#[derive(Debug, PartialEq)]
+enum Embed {
+    /// Los bytes del JPG, tal cual.
+    Original,
+    /// Una foto que hay que rearmar: vuelve a JPG de alta calidad.
+    Photo,
+    /// Capturas, logos, texto: sin pérdida.
+    Lossless,
+}
+
+/// Un JPG derecho entra tal cual: sin perder calidad ni sumar peso. Uno en CMYK no
+/// (el lector lo mostraría con los colores cambiados) y uno girado tampoco: se
+/// rearman. Igual que una foto HEIC o AVIF. Sin pérdida pesarían varias veces más
+/// que el original, así que vuelven a JPG.
+fn embed_for(
+    source: Option<Format>,
+    heif: bool,
+    upright: bool,
+    opaque: bool,
+    channels: Option<u8>,
+) -> Embed {
+    let jpg = source == Some(Format::Jpg);
+    if jpg && upright && opaque && matches!(channels, Some(1 | 3)) {
+        Embed::Original
+    } else if opaque && (jpg || heif) {
+        Embed::Photo
+    } else {
+        Embed::Lossless
+    }
+}
+
 /// La imagen lista para ir adentro de un PDF.
 fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
     let decoded = images::decode(bytes)?;
@@ -63,14 +99,10 @@ fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
         "Height" => height as i64,
         "BitsPerComponent" => 8,
     };
-    // Un JPG derecho entra tal cual: sin perder calidad ni sumar peso. Uno en CMYK
-    // no: el lector lo mostraría con los colores cambiados, así que se convierte.
     let channels = jpeg_channels(bytes);
-    if decoded.source == Some(Format::Jpg)
-        && decoded.upright
-        && opaque
-        && matches!(channels, Some(1 | 3))
-    {
+    let heif = winimage::sniff(bytes).is_some();
+    let embed = embed_for(decoded.source, heif, decoded.upright, opaque, channels);
+    if embed == Embed::Original {
         let mut dict = base;
         let space = if channels == Some(1) {
             "DeviceGray"
@@ -83,10 +115,17 @@ fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
         stream.allows_compression = false;
         return Ok((stream, width, height));
     }
-    // El resto va sin pérdida (capturas, texto): RGB comprimido, sobre blanco.
     let rgb = images::flatten(&decoded.image);
     let mut dict = base;
     dict.set("ColorSpace", "DeviceRGB");
+    if embed == Embed::Photo {
+        let jpeg = images::to_jpeg(&DynamicImage::ImageRgb8(rgb), PHOTO_QUALITY)?;
+        dict.set("Filter", "DCTDecode");
+        let mut stream = Stream::new(dict, jpeg);
+        stream.allows_compression = false;
+        return Ok((stream, width, height));
+    }
+    // El resto va sin pérdida: RGB comprimido, sobre blanco.
     dict.set("Filter", "FlateDecode");
     let mut stream = Stream::new(dict, zlib(rgb.as_raw())?);
     stream.allows_compression = false;
@@ -352,6 +391,27 @@ mod tests {
             .filter_map(|o| o.as_stream().ok())
             .any(|s| s.content == jpg);
         assert!(embedded);
+    }
+
+    #[test]
+    fn a_photo_that_must_be_rebuilt_goes_in_as_jpg_not_lossless() {
+        let jpg = Some(Format::Jpg);
+        assert_eq!(embed_for(jpg, false, true, true, Some(3)), Embed::Original);
+        // Girada por el celular, o en CMYK: se rearma, pero sigue siendo una foto.
+        assert_eq!(embed_for(jpg, false, false, true, Some(3)), Embed::Photo);
+        assert_eq!(embed_for(jpg, false, true, true, Some(4)), Embed::Photo);
+        // HEIC y AVIF llegan sin formato propio o con uno que el PDF no lleva.
+        assert_eq!(embed_for(None, true, false, true, None), Embed::Photo);
+        assert_eq!(
+            embed_for(Some(Format::Avif), true, false, true, None),
+            Embed::Photo
+        );
+        // Una captura o un logo con transparencia no se tocan.
+        assert_eq!(
+            embed_for(Some(Format::Png), false, true, true, None),
+            Embed::Lossless
+        );
+        assert_eq!(embed_for(None, true, false, false, None), Embed::Lossless);
     }
 
     #[test]

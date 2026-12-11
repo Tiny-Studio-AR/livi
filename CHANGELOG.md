@@ -84,3 +84,7 @@
   file is left out when the chosen action does not use it.
 - With more than one kind of file, a filter above the list works with images,
   PDFs or text files only.
+- Joining phone photos (HEIC, AVIF or a rotated JPG) into a PDF keeps them as
+  photos instead of storing them uncompressed: the PDF is several times
+  smaller.
+- The word in the logo sits centered on the symbol.

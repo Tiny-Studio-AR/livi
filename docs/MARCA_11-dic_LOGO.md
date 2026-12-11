@@ -22,9 +22,13 @@ Los íconos de `src-tauri/icons` ya salen del símbolo nuevo.
 - Contenedor: cuadrado con radio de 21,9 % del lado (224 en 1024), igual que Captu.
 - Símbolo: hoja con una flecha que sale de ella, todo sobre pendiente 1:2,
   en grilla de 64. Siempre blanco sobre el verde; no recolorear ni separar.
-- Lockup (mismas reglas que Captu): palabra en Arial Bold pasada a contornos,
-  altura de x centrada en el símbolo, separación = 1/4 del alto del símbolo.
+- Lockup: palabra en Arial Bold pasada a contornos, centrada en el símbolo por
+  su alto completo (de la punta de la "l" a la base), separación = 1/4 del
+  alto del símbolo. En Captu se centra la altura de x; acá no sirve: "livi" es
+  casi todo astas y puntos, y con esa regla la palabra queda alta.
   Usar los SVG; no recomponerlo con texto vivo.
+- En `livi.ai` las mesas `livi-logo-*` todavía tienen la palabra alta: bajarla
+  21,76 unidades sobre 256 de alto para que coincida con los SVG.
 - Área de respeto: 1/4 del alto del símbolo alrededor del lockup.
 - Debajo de 24 px, usar `livi-symbol-16.svg`.
 - Sin sombras, degradés, brillos ni contornos agregados.

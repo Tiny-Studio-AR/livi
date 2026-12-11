@@ -568,7 +568,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
         }
         footer={
           <>
-            {files.length > 0 ? <Logo height={16} /> : <span />}
+            {files.length > 0 ? <Logo /> : <span />}
             <span className="flex items-center gap-1">
               <SettingsDialog
                 prefs={prefs}

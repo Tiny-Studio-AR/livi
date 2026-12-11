@@ -63,8 +63,20 @@ GitHub para buscar actualizaciones. Ver la
 ## Instalar
 
 Livi va a estar en Microsoft Store y en
-[Releases](https://github.com/Tiny-Studio-AR/livi/releases). Funciona en
-Windows 10 y 11.
+[Releases](https://github.com/Tiny-Studio-AR/livi/releases).
+
+### Requisitos mínimos
+
+- Windows 10 versión 2004 (compilación 19041) o posterior, o Windows 11, de
+  64 bits (x64).
+- WebView2, que ya viene con Windows 11. En Windows 10, el instalador de
+  GitHub lo descarga si falta.
+- 4 GB de memoria. Livi usa unos 400 MB abierta y más mientras trabaja con
+  muchas fotos grandes a la vez.
+- 20 MB de disco. El instalador pesa unos 7 MB.
+- Pantalla de 1280 × 720 o más.
+- Para abrir fotos HEIC y AVIF: las extensiones de imagen HEIF, de video HEVC
+  y de video AV1, que se instalan desde Microsoft Store.
 
 ## Compilar
 
