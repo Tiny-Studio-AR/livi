@@ -11,7 +11,8 @@ export type FileInfo = {
 
 export type Inspection = {
   files: FileInfo[]
-  skipped: number
+  /** Nombres de lo que no se agregó. */
+  skipped: string[]
 }
 
 export const inspectFiles = (paths: string[]) => invoke<Inspection>('inspect_files', { paths })

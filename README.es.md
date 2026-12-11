@@ -13,7 +13,8 @@
 ## Qué hace
 
 Arrastrás archivos, elegís qué hacer, ves el resultado y listo. Todo se guarda
-al lado del original con `-livi` en el nombre. El original no se toca nunca.
+al lado del original, con lo que se le hizo en el nombre (`-comprimido`,
+`-unido`). El original no se toca nunca.
 
 **Imágenes**
 

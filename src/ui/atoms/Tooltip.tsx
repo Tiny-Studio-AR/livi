@@ -20,7 +20,7 @@ export const Tooltip = ({ content, children, side = 'top' }: TooltipProps) => (
       <RadixTooltip.Content
         side={side}
         sideOffset={8}
-        className="z-50 flex items-center gap-2 rounded-[6px] bg-ink px-2 py-1 text-[12px] text-white shadow-float"
+        className="z-50 flex items-center gap-2 rounded-[6px] bg-ink px-2 py-1 text-[13px] text-white shadow-float"
       >
         {content}
       </RadixTooltip.Content>

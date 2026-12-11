@@ -43,22 +43,30 @@ export type PdfOperation =
 /** Arranca una tarea sobre `paths`; el avance llega por `onJobProgress`. */
 export type JobStart = (jobId: number, paths: string[]) => Promise<void>
 
+// En todas, `suffix` es lo que se agrega al nombre del original: dice qué se le hizo.
+
 /** Con `lighter` (comprimir) no se guarda nada que pese igual o más que el original. */
 export const processImages =
-  (options: ImageOptions, lighter = false): JobStart =>
+  (options: ImageOptions, suffix: string, lighter = false): JobStart =>
   (jobId, paths) =>
-    invoke('process_images', { jobId, paths, options, lighter })
+    invoke('process_images', { jobId, paths, options, lighter, suffix })
 
 export const processPdfs =
-  (operation: PdfOperation): JobStart =>
+  (operation: PdfOperation, suffix: string): JobStart =>
   (jobId, paths) =>
-    invoke('process_pdfs', { jobId, paths, operation })
+    invoke('process_pdfs', { jobId, paths, operation, suffix })
 
 /** PDF o texto a Markdown, un .md al lado de cada archivo. */
-export const toMarkdown: JobStart = (jobId, paths) => invoke('to_markdown', { jobId, paths })
+export const toMarkdown =
+  (suffix: string): JobStart =>
+  (jobId, paths) =>
+    invoke('to_markdown', { jobId, paths, suffix })
 
 /** PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página. */
-export const joinFiles: JobStart = (jobId, paths) => invoke('join_files', { jobId, paths })
+export const joinFiles =
+  (suffix: string): JobStart =>
+  (jobId, paths) =>
+    invoke('join_files', { jobId, paths, suffix })
 
 /** Los archivos que todavía no empezaron no se procesan. */
 export const cancelJob = (jobId: number) => invoke<void>('cancel_job', { jobId })

@@ -78,10 +78,10 @@ export const FileRow = ({
   const t = useT()
   const Icon = icons[kind]
 
-  let result: ReactNode = <span className="text-[12px] text-text-soft tabular-nums">{size}</span>
+  let result: ReactNode = <span className="text-[13px] text-text-soft tabular-nums">{size}</span>
   if (status === 'working') {
     result = (
-      <span className="flex items-center justify-end gap-2 text-[12px] text-text-soft tabular-nums">
+      <span className="flex items-center justify-end gap-2 text-[13px] text-text-soft tabular-nums">
         <Spinner />
         {size}
       </span>
@@ -89,9 +89,9 @@ export const FileRow = ({
   } else if (status === 'done' && output?.size && output.ratio != null) {
     result = <SizeChange before={size} after={output.size} ratio={output.ratio} />
   } else if (status === 'done') {
-    result = <span className="text-[12px] text-positive">{t('result.done')}</span>
+    result = <span className="text-[13px] text-positive">{t('result.done')}</span>
   } else if (status === 'unchanged') {
-    result = <span className="text-[12px] text-text-muted">{t(unchangedKey[kind])}</span>
+    result = <span className="text-[13px] text-text-muted">{t(unchangedKey[kind])}</span>
   }
   // El error va debajo del nombre, entero: dice qué pasó y qué hacer.
   const failure = status === 'error' && error ? t(`error.${error}`) : null
@@ -125,16 +125,16 @@ export const FileRow = ({
       >
         <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 text-[13px] text-text" title={path}>
+          <span className="flex min-w-0 text-[14px] text-text" title={path}>
             <FileName name={name} />
             {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
             <span className="sr-only">, {t(`kind.${kind}`)}</span>
           </span>
           {failure ? (
-            <span className="text-[12px] text-pretty text-danger">{failure}</span>
+            <span className="text-[13px] text-pretty text-danger">{failure}</span>
           ) : (
             output && (
-              <span className="flex min-w-0 gap-1 text-[12px] text-text-muted" title={output.name}>
+              <span className="flex min-w-0 gap-1 text-[13px] text-text-muted" title={output.name}>
                 <span className="shrink-0">{t('files.savedAs')}</span>
                 <FileName name={output.name} />
               </span>

@@ -9,7 +9,7 @@ const blank = { status: undefined, outputPath: null, bytesAfter: null, error: nu
 
 export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
-  const [skipped, setSkipped] = useState(0)
+  const [skipped, setSkipped] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [cancelled, setCancelled] = useState(false)
   const jobId = useRef(0)
@@ -53,9 +53,21 @@ export const useFileQueue = () => {
 
   const clear = useCallback(() => {
     setFiles([])
-    setSkipped(0)
+    setSkipped([])
     setCancelled(false)
   }, [])
+
+  const dismissSkipped = useCallback(() => setSkipped([]), [])
+
+  /** Cambia la lista por otros archivos: seguir trabajando con lo que se acaba de guardar. */
+  const replace = useCallback(
+    async (paths: string[]) => {
+      setFiles([])
+      setCancelled(false)
+      await add(paths)
+    },
+    [add],
+  )
 
   /** Pone un archivo en el lugar de otro. Los resultados dejan de valer: el orden cambió. */
   const move = useCallback((from: string, to: string) => {
@@ -143,6 +155,8 @@ export const useFileQueue = () => {
     add,
     remove,
     clear,
+    dismissSkipped,
+    replace,
     move,
     cancel,
     forget,

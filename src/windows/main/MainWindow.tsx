@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
+import { FolderOpen, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
 import {
   defaultSettings,
@@ -16,7 +17,7 @@ import { stepsFor } from '@/lib/goalSteps'
 import { useT } from '@/lib/i18n'
 import { launchFiles, type FileKind, type Launch } from '@/lib/ipc'
 import { findUpdate } from '@/lib/update'
-import { Button, Select } from '@/ui/atoms'
+import { Button, IconButton, Select } from '@/ui/atoms'
 import { Credit, DropZone, EmptyQueue, Logo, OptionField, UpdateBar } from '@/ui/molecules'
 import { FileList, GoalPanel, PageGrid } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
@@ -109,7 +110,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const pdfs = files.filter((file) => file.kind === 'pdf')
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const editedPath = editing ? pagesFile?.path : pdfs.find((file) => file.path === openedPdf)?.path
-  const pages = usePdfPages(editedPath ?? null)
+  const pages = usePdfPages(editedPath ?? null, t('name.pages'))
   const total = files.reduce((sum, file) => sum + file.bytes, 0)
   const fileCount = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
 
@@ -126,8 +127,8 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     setSettings(gentle)
     setPickedGoal('shrink')
     setRan('shrink')
-    queue.run(...stepsFor('shrink', gentle))
-  }, [autoCompress, running, files.length, settings, queue])
+    queue.run(...stepsFor('shrink', gentle, t))
+  }, [autoCompress, running, files.length, settings, queue, t])
 
   // Cambiar lo que se quiere hacer deja de lado los resultados anteriores.
   const pickGoal = (next: Goal) => {
@@ -142,7 +143,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const run = () => {
     if (!goal || goal === 'pages') return
     setRan(goal)
-    queue.run(...stepsFor(goal, settings))
+    queue.run(...stepsFor(goal, settings, t))
   }
 
   const weightText = () => {
@@ -197,10 +198,16 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     </OptionField>
   )
 
+  // Lo que dejó la tarea: se puede ver en su carpeta o tomar como lista nueva.
+  const outputs = [...new Set(files.flatMap((file) => file.outputPath ?? []))]
   const revealFirst = firstOutput ? () => reveal(firstOutput) : undefined
   const result = editing
     ? pagesResult
-      ? { text: pagesResult, onReveal: savedPdf ? () => reveal(savedPdf) : undefined }
+      ? {
+          text: pagesResult,
+          onReveal: savedPdf ? () => reveal(savedPdf) : undefined,
+          onContinue: savedPdf ? () => queue.replace([savedPdf]) : undefined,
+        }
       : null
     : cancelled
       ? {
@@ -208,53 +215,105 @@ export const MainWindow = ({ locale }: { locale: string }) => {
           onReveal: revealFirst,
         }
       : hasResults
-        ? { text: resultText(), onReveal: revealFirst }
+        ? {
+            text: resultText(),
+            onReveal: revealFirst,
+            onContinue: outputs.length ? () => queue.replace(outputs) : undefined,
+          }
         : null
 
-  const notice =
-    skipped === 1 ? t('files.skipped.one') : skipped > 1 ? t('files.skipped.many', skipped) : null
   const kept = pages.kept.length
   const pageCount =
     kept === pages.items.length
       ? t('pages.count', kept)
       : t('pages.countKept', { done: kept, total: pages.items.length })
+  const picked = editing ? pages.selected.length : 0
+
+  const heading = over
+    ? t('drop.over')
+    : picked
+      ? picked === 1
+        ? t('pages.selected.one')
+        : t('pages.selected.many', picked)
+      : editing && pagesFile
+        ? `${pagesFile.name} · ${pageCount}`
+        : `${fileCount} · ${formatBytes(total, locale)}`
 
   return (
     <AppLayout
       banner={updateVersion && <UpdateBar version={updateVersion} />}
       highlighted={over}
       brand={<Logo />}
-      side={<DropZone over={over} disabled={running} secondary={files.length > 0} onPick={pick} />}
+      side={files.length === 0 && <DropZone over={over} disabled={running} onPick={pick} />}
       header={
         files.length === 0 ? (
-          <span className="text-[13px] text-text-muted">{t('files.none')}</span>
+          <span className="text-[14px] text-text-muted">{t('files.none')}</span>
         ) : (
           <>
-            <span className="min-w-0 truncate text-[13px] text-text-soft tabular-nums">
-              {editing && pagesFile
-                ? `${pagesFile.name} · ${pageCount}`
-                : `${fileCount} · ${formatBytes(total, locale)}`}
+            <span className="min-w-0 truncate text-[14px] text-text-soft tabular-nums">
+              {heading}
             </span>
-            <span className="flex shrink-0 gap-1">
-              {editing && (
-                <>
-                  <Button variant="ghost" onClick={pages.turnAll} disabled={pages.saving || !kept}>
-                    {t('pages.turnAll')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={pages.reset}
-                    disabled={!pages.changed || pages.saving}
-                  >
-                    {t('pages.reset')}
-                  </Button>
-                </>
-              )}
-              <Button variant="ghost" onClick={queue.clear} disabled={running}>
-                {t('files.clear')}
-              </Button>
-            </span>
+            {picked ? (
+              <span className="flex shrink-0 gap-1">
+                <Button variant="ghost" onClick={pages.turnSelected}>
+                  {t('pages.turn')}
+                </Button>
+                <Button variant="ghost" onClick={() => pages.removeSelected()}>
+                  {t('pages.remove')}
+                </Button>
+                <Button variant="ghost" onClick={() => pages.removeSelected(true)}>
+                  {t('pages.keepSelected')}
+                </Button>
+                <Button variant="ghost" onClick={pages.unselect}>
+                  {t('pages.unselect')}
+                </Button>
+              </span>
+            ) : (
+              <span className="flex shrink-0 gap-1">
+                {editing && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      onClick={pages.turnAll}
+                      disabled={pages.saving || !kept}
+                    >
+                      {t('pages.turnAll')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={pages.reset}
+                      disabled={!pages.changed || pages.saving}
+                    >
+                      {t('pages.reset')}
+                    </Button>
+                  </>
+                )}
+                <Button variant="ghost" onClick={queue.clear} disabled={running}>
+                  {t('files.clear')}
+                </Button>
+                <Button icon={<FolderOpen className="size-4" />} onClick={pick} disabled={running}>
+                  {t('files.add')}
+                </Button>
+              </span>
+            )}
           </>
+        )
+      }
+      notice={
+        skipped.length > 0 && (
+          <div
+            role="status"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-sidebar py-1 pr-3 pl-5"
+          >
+            <p className="m-0 min-w-0 text-[14px] text-pretty text-text">
+              {skipped.length === 1
+                ? t('files.skipped.one', skipped[0])
+                : t('files.skipped.many', { total: skipped.length, n: skipped[0] })}
+            </p>
+            <IconButton label={t('files.dismiss')} onClick={queue.dismissSkipped}>
+              <X />
+            </IconButton>
+          </div>
         )
       }
       panel={
@@ -280,9 +339,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
       }
       footer={
         <>
-          <span className="min-w-0 truncate text-[12px] text-text-soft" role="status">
-            {notice}
-          </span>
+          <span />
           <Credit />
         </>
       }
@@ -290,7 +347,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
       {files.length === 0 ? (
         <EmptyQueue />
       ) : editing && pages.failed ? (
-        <p className="m-0 flex h-full items-center justify-center px-8 text-center text-[13px] text-pretty text-text-soft">
+        <p className="m-0 flex h-full items-center justify-center px-8 text-center text-[14px] text-pretty text-text-soft">
           {t('pages.failed')}
         </p>
       ) : editing ? (
@@ -298,6 +355,8 @@ export const MainWindow = ({ locale }: { locale: string }) => {
           items={pages.items}
           sizes={pages.sizes}
           thumbs={pages.thumbs}
+          selected={pages.selected}
+          onSelect={pages.select}
           onNeed={pages.need}
           loadLarge={pages.loadLarge}
           onItems={pages.move}

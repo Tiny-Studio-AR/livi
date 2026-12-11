@@ -13,7 +13,8 @@
 ## What it does
 
 Drop files, pick what to do, see the result, done. Everything is saved next to
-the original with `-livi` in its name. The original is never touched.
+the original, with what was done in its name (`-compressed`, `-joined`). The
+original is never touched.
 
 **Images**
 

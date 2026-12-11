@@ -3,8 +3,8 @@ import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import { Button, ProgressBar, Spinner } from '@/ui/atoms'
 
-/** Cómo terminó la tarea y, si dejó algo, cómo verlo en su carpeta. */
-export type ActionResult = { text: string; onReveal?: () => void }
+/** Cómo terminó la tarea y, si dejó algo, cómo verlo en su carpeta o seguir con eso. */
+export type ActionResult = { text: string; onReveal?: () => void; onContinue?: () => void }
 
 type ActionPanelProps = {
   label: string
@@ -54,11 +54,11 @@ export const ActionPanel = ({
 
       <div className="flex min-h-8 items-center justify-between gap-6">
         <div className="min-w-0">
-          {!finished && <p className="m-0 text-[12px] text-pretty text-text-soft">{summary}</p>}
+          {!finished && <p className="m-0 text-[13px] text-pretty text-text-soft">{summary}</p>}
           <p
             role="status"
             className={cn(
-              'm-0 text-[13px] font-medium text-pretty text-text',
+              'm-0 text-[15px] font-medium text-pretty text-text',
               !finished && 'sr-only',
             )}
           >
@@ -66,7 +66,7 @@ export const ActionPanel = ({
           </p>
         </div>
         {running && !progress ? (
-          <span className="flex h-8 shrink-0 items-center gap-2 text-[12px] text-text-soft">
+          <span className="flex h-8 shrink-0 items-center gap-2 text-[13px] text-text-soft">
             <Spinner />
             {busyLabel}
           </span>
@@ -79,16 +79,20 @@ export const ActionPanel = ({
                 label={t('progress.count', progress)}
               />
             </span>
-            <span className="shrink-0 text-[12px] text-text-soft tabular-nums">
+            <span className="shrink-0 text-[13px] text-text-soft tabular-nums">
               {t('progress.count', progress)}
             </span>
             {onCancel && <Button onClick={onCancel}>{t('action.cancel')}</Button>}
           </div>
         ) : finished?.onReveal ? (
           <span className="flex shrink-0 gap-2">
-            <Button onClick={onRun} disabled={disabled}>
-              {runLabel}
-            </Button>
+            {finished.onContinue ? (
+              <Button onClick={finished.onContinue}>{t('result.continue')}</Button>
+            ) : (
+              <Button onClick={onRun} disabled={disabled}>
+                {runLabel}
+              </Button>
+            )}
             <Button variant="primary" onClick={finished.onReveal}>
               {t('files.reveal')}
             </Button>

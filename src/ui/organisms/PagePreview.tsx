@@ -74,12 +74,12 @@ export const PagePreview = ({
           {item && (
             <>
               <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line pr-2 pl-5">
-                <Dialog.Title className="m-0 flex min-w-0 items-baseline gap-2 text-[13px] font-medium text-text tabular-nums">
+                <Dialog.Title className="m-0 flex min-w-0 items-baseline gap-2 text-[14px] font-medium text-text tabular-nums">
                   <span className="shrink-0">
                     {t('pages.pageOf', { done: item.index + 1, total })}
                   </span>
                   {item.removed && (
-                    <span className="truncate text-[12px] font-normal text-text-muted">
+                    <span className="truncate text-[13px] font-normal text-text-muted">
                       {t('pages.removedNote')}
                     </span>
                   )}

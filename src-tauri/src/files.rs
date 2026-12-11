@@ -35,7 +35,8 @@ pub struct FileInfo {
 #[derive(Debug, Default, Serialize)]
 pub struct Inspection {
     pub files: Vec<FileInfo>,
-    pub skipped: usize,
+    /// Nombres de lo que no se agregó: formatos que Livi no abre, carpetas sin nada útil.
+    pub skipped: Vec<String>,
 }
 
 /// Tope de archivos que se toman de una carpeta, y de carpetas adentro de carpetas.
@@ -78,7 +79,14 @@ fn walk(folder: &Path, depth: u8, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Una carpeta aporta lo que tiene adentro; lo que no se puede abrir se cuenta aparte.
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Una carpeta aporta lo que tiene adentro; lo que no se puede abrir se anota aparte.
 pub fn inspect(paths: &[String]) -> Inspection {
     let mut inspection = Inspection::default();
     let mut seen = HashSet::new();
@@ -88,7 +96,7 @@ pub fn inspect(paths: &[String]) -> Inspection {
             let mut found = Vec::new();
             walk(path, 0, &mut found);
             if found.is_empty() {
-                inspection.skipped += 1;
+                inspection.skipped.push(name_of(path));
             }
             for info in found.iter().filter_map(|path| info_of(path)) {
                 if seen.insert(info.path.clone()) {
@@ -103,7 +111,7 @@ pub fn inspect(paths: &[String]) -> Inspection {
                     inspection.files.push(info);
                 }
             }
-            None => inspection.skipped += 1,
+            None => inspection.skipped.push(name_of(path)),
         }
     }
     inspection
@@ -149,7 +157,7 @@ mod tests {
         assert_eq!(result.files.len(), 1);
         assert_eq!(result.files[0].name, "uno.pdf");
         assert_eq!(result.files[0].bytes, 5);
-        assert_eq!(result.skipped, 2);
+        assert_eq!(result.skipped, ["dos.xlsx", "no-existe.png"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -168,11 +176,11 @@ mod tests {
         let result = inspect(&[dir.to_string_lossy().into_owned()]);
         let names: Vec<&str> = result.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["A.jpg", "b.png", "hoja.pdf"]);
-        assert_eq!(result.skipped, 0);
+        assert!(result.skipped.is_empty());
 
         let nothing = inspect(&[empty.to_string_lossy().into_owned()]);
         assert!(nothing.files.is_empty());
-        assert_eq!(nothing.skipped, 1);
+        assert_eq!(nothing.skipped.len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

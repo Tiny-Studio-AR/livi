@@ -12,7 +12,7 @@ export const SizeChange = ({ before, after, ratio }: SizeChangeProps) => {
   const percent = Math.round((ratio - 1) * 100)
   const sign = percent > 0 ? '+' : percent < 0 ? '−' : ''
   return (
-    <span className="flex items-center justify-end gap-1.5 text-[12px] tabular-nums">
+    <span className="flex items-center justify-end gap-1.5 text-[13px] tabular-nums">
       <span className="text-text-muted">{before}</span>
       <ArrowRight aria-hidden className="size-3 stroke-[1.75] text-text-muted" />
       <span className="text-text">{after}</span>

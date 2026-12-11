@@ -7,8 +7,8 @@
 - Convert images between JPG, PNG, WebP and AVIF.
 - Resize many images at once by their longest side.
 - Each file shows its size before and after, and the total saved.
-- Results are saved next to the original with `-livi` in the name. Originals
-  are never overwritten.
+- Results are saved next to the original, with what was done in the name
+  (`-compressed`, `-joined`, `-pages`). Originals are never overwritten.
 - Open PDF, images and text from File Explorer with Open with → Livi.
 - Compress with Livi in the File Explorer right-click menu, for images and PDFs.
 - One screen in two columns: drop or browse on the left, the queue and its
@@ -53,3 +53,11 @@
 - Page changes stay while you try another option, and all pages can be
   rotated at once.
 - Errors show in full under the file name and say what to do next.
+- With files in the list, the whole window is for them: the drop column gives
+  way to an Add files button. Dropping still works anywhere.
+- Pick several pages with a click (Shift for a range) to rotate or remove them
+  together, or keep only those.
+- Continue with the result: the files just saved become the new list, to join
+  and then compress without looking for them.
+- A file Livi cannot open is named in a notice above the list.
+- Larger text across the app.

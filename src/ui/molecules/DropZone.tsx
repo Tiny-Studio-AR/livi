@@ -5,13 +5,11 @@ import { Button } from '@/ui/atoms'
 type DropZoneProps = {
   over: boolean
   disabled?: boolean
-  /** Con archivos en la cola, el botón principal es el de la acción, no este. */
-  secondary?: boolean
   onPick: () => void
 }
 
-/** La columna por donde entran los archivos: arrastrar o buscar. */
-export const DropZone = ({ over, disabled, secondary, onPick }: DropZoneProps) => {
+/** La columna por donde entran los archivos cuando la lista está vacía: arrastrar o buscar. */
+export const DropZone = ({ over, disabled, onPick }: DropZoneProps) => {
   const t = useT()
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
@@ -20,10 +18,10 @@ export const DropZone = ({ over, disabled, secondary, onPick }: DropZoneProps) =
         <h1 className="font-display text-[17px] font-semibold tracking-[-0.01em] text-balance text-text">
           {over ? t('drop.over') : t('drop.title')}
         </h1>
-        <p className="text-[12px] text-balance text-text-soft">{t('drop.body')}</p>
+        <p className="text-[13px] text-balance text-text-soft">{t('drop.body')}</p>
       </div>
       <Button
-        variant={secondary ? 'secondary' : 'primary'}
+        variant="primary"
         icon={<FolderOpen className="size-4" />}
         onClick={onPick}
         disabled={disabled}

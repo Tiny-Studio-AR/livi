@@ -27,12 +27,15 @@ type Loader = {
 }
 
 /** Páginas de un PDF con sus miniaturas y lo que se va cambiando antes de guardar. */
-export const usePdfPages = (path: string | null) => {
+export const usePdfPages = (path: string | null, suffix: string) => {
   const [sizes, setSizes] = useState<PageSize[]>([])
   const [thumbs, setThumbs] = useState<Record<number, string>>({})
   const [items, setItems] = useState<PageItem[]>([])
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Las páginas elegidas para girar o sacar juntas, y la última, para elegir un tramo.
+  const [selected, setSelected] = useState<string[]>([])
+  const lastPicked = useRef<string | null>(null)
   const [result, setResult] = useState<EditedPdf | { error: JobError } | null>(null)
   // El PDF que está a la vista: un guardado que termina tarde no pisa a otro.
   const current = useRef(path)
@@ -46,6 +49,8 @@ export const usePdfPages = (path: string | null) => {
     setItems([])
     setFailed(false)
     setResult(null)
+    setSelected([])
+    lastPicked.current = null
     if (!path) return
     const session: Loader = { path, wanted: new Set(), asked: new Set(), urls: [], busy: false }
     loader.current = session
@@ -118,7 +123,51 @@ export const usePdfPages = (path: string | null) => {
     )
   }, [])
 
+  /** Elige o deja de elegir una página. Con `range`, todas desde la última elegida. */
+  const select = (id: string, range: boolean) => {
+    const from = items.findIndex((item) => item.id === lastPicked.current)
+    const to = items.findIndex((item) => item.id === id)
+    lastPicked.current = id
+    if (range && from >= 0 && to >= 0) {
+      const span = items.slice(Math.min(from, to), Math.max(from, to) + 1).map((item) => item.id)
+      setSelected((current) => [...new Set([...current, ...span])])
+      return
+    }
+    setSelected((current) =>
+      current.includes(id) ? current.filter((other) => other !== id) : [...current, id],
+    )
+  }
+
+  const unselect = useCallback(() => {
+    setSelected([])
+    lastPicked.current = null
+  }, [])
+
+  const turnSelected = () => {
+    setResult(null)
+    setItems((current) =>
+      current.map((item) =>
+        selected.includes(item.id) && !item.removed
+          ? { ...item, rotate: (item.rotate + 90) % 360 }
+          : item,
+      ),
+    )
+  }
+
+  /** Saca las elegidas o, con `keep`, todas las demás. */
+  const removeSelected = (keep = false) => {
+    setResult(null)
+    setItems((current) =>
+      current.map((item) => ({
+        ...item,
+        removed: keep ? !selected.includes(item.id) : selected.includes(item.id) || item.removed,
+      })),
+    )
+    unselect()
+  }
+
   const reset = useCallback(() => {
+    setSelected([])
     setResult(null)
     setItems((current) =>
       [...current]
@@ -139,7 +188,7 @@ export const usePdfPages = (path: string | null) => {
     setSaving(true)
     let outcome: EditedPdf | { error: JobError }
     try {
-      outcome = await editPdf(path, kept, sizes.length)
+      outcome = await editPdf(path, kept, sizes.length, suffix)
     } catch (error) {
       outcome = { error: error as JobError }
     }
@@ -170,6 +219,11 @@ export const usePdfPages = (path: string | null) => {
     changed,
     saving,
     result,
+    selected,
+    select,
+    unselect,
+    turnSelected,
+    removeSelected,
     turn,
     turnAll,
     toggle,

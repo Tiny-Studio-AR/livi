@@ -5,9 +5,12 @@ type AppLayoutProps = {
   banner?: ReactNode
   /** Arriba de la columna izquierda, a la altura del encabezado de la cola. */
   brand: ReactNode
-  /** Columna izquierda: por dónde entran los archivos. */
-  side: ReactNode
+  /** Columna izquierda: por dónde entran los archivos. Con archivos en la lista no va:
+   * el lugar es para ellos. */
+  side?: ReactNode
   header: ReactNode
+  /** Un aviso sobre la lista, entre el encabezado y los archivos. */
+  notice?: ReactNode
   panel?: ReactNode
   footer: ReactNode
   /** Hay archivos arrastrándose sobre la ventana. */
@@ -20,6 +23,7 @@ export const AppLayout = ({
   brand,
   side,
   header,
+  notice,
   panel,
   footer,
   highlighted,
@@ -32,19 +36,22 @@ export const AppLayout = ({
     )}
     {banner}
     <div className="flex min-h-0 flex-1">
-      <aside
-        className={cn(
-          'flex w-56 shrink-0 flex-col border-r min-[900px]:w-64 border-line bg-sidebar transition-colors duration-100',
-          highlighted && 'bg-subtle',
-        )}
-      >
-        <div className="flex h-13 shrink-0 items-center border-b border-line px-5">{brand}</div>
-        <div className="min-h-0 flex-1">{side}</div>
-      </aside>
+      {side && (
+        <aside
+          className={cn(
+            'flex w-56 shrink-0 flex-col border-r border-line bg-sidebar transition-colors duration-100 min-[900px]:w-64',
+            highlighted && 'bg-subtle',
+          )}
+        >
+          <div className="flex h-13 shrink-0 items-center border-b border-line px-5">{brand}</div>
+          <div className="min-h-0 flex-1">{side}</div>
+        </aside>
+      )}
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-line px-5">
           {header}
         </header>
+        {notice}
         {/* La cola es un contenedor: sus filas se acomodan a su ancho, no al de la ventana. */}
         <main className="@container min-h-0 flex-1 overflow-y-auto">{children}</main>
         {panel}

@@ -12,6 +12,8 @@ type PageTileProps = {
   ratio: number
   rotate: number
   removed: boolean
+  /** Elegida para girar o sacar junto con otras. */
+  selected?: boolean
   dragging?: boolean
   /** Lo que hace arrastrable la miniatura (dnd-kit). */
   handle?: HTMLAttributes<HTMLDivElement>
@@ -19,6 +21,8 @@ type PageTileProps = {
   style?: CSSProperties
   /** La miniatura entró a la vista y todavía no tiene imagen. */
   onVisible?: () => void
+  /** Clic en la miniatura. `range`: con Mayús, elige el tramo desde la anterior. */
+  onSelect: (range: boolean) => void
   onView: () => void
   onTurn: () => void
   onToggle: () => void
@@ -30,11 +34,13 @@ export const PageTile = ({
   ratio,
   rotate,
   removed,
+  selected,
   dragging,
   handle,
   tileRef,
   style,
   onVisible,
+  onSelect,
   onView,
   onTurn,
   onToggle,
@@ -63,9 +69,20 @@ export const PageTile = ({
         ]
           .filter(Boolean)
           .join(', ')}
-        onClick={onView}
+        aria-pressed={selected}
+        onClick={(event) => onSelect(event.shiftKey)}
+        onDoubleClick={onView}
+        onKeyDown={(event) => {
+          // Espacio mueve la página; Enter la elige.
+          if (event.key !== 'Enter') return handle?.onKeyDown?.(event)
+          event.preventDefault()
+          onSelect(event.shiftKey)
+        }}
         className={cn(
-          'flex aspect-square cursor-grab items-center justify-center rounded-control bg-subtle p-2 outline-none focus-visible:ring-2 focus-visible:ring-brand active:cursor-grabbing',
+          'flex aspect-square cursor-grab items-center justify-center rounded-control bg-subtle p-2 outline-none active:cursor-grabbing',
+          selected
+            ? 'ring-2 ring-brand focus-visible:ring-4'
+            : 'focus-visible:ring-2 focus-visible:ring-brand',
           dragging && 'shadow-float',
         )}
       >
@@ -74,7 +91,7 @@ export const PageTile = ({
       <div className="mt-1.5 flex h-8 items-center justify-between pl-1">
         <span
           className={cn(
-            'min-w-0 truncate text-[12px] tabular-nums',
+            'min-w-0 truncate text-[13px] tabular-nums',
             removed ? 'text-text-muted' : 'text-text-soft',
           )}
         >

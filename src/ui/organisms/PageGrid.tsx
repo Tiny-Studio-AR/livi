@@ -25,6 +25,9 @@ type PageGridProps = {
   items: PageItem[]
   sizes: PageSize[]
   thumbs: Record<number, string>
+  /** Las páginas elegidas para girar o sacar juntas. */
+  selected: string[]
+  onSelect: (id: string, range: boolean) => void
   /** Avisa que la miniatura de una página hace falta: está a la vista. */
   onNeed: (index: number) => void
   /** Pide la página en grande como URL local. */
@@ -40,7 +43,9 @@ const SortablePage = ({
   item,
   size,
   thumb,
+  selected,
   onNeed,
+  onSelect,
   onView,
   onTurn,
   onToggle,
@@ -48,7 +53,9 @@ const SortablePage = ({
   item: PageItem
   size?: PageSize
   thumb?: string
+  selected: boolean
   onNeed: (index: number) => void
+  onSelect: (range: boolean) => void
   onView: () => void
   onTurn: () => void
   onToggle: () => void
@@ -65,11 +72,13 @@ const SortablePage = ({
       ratio={ratioOf(size)}
       rotate={item.rotate}
       removed={item.removed}
+      selected={selected}
       dragging={isDragging}
       handle={{ ...attributes, ...listeners }}
       tileRef={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       onVisible={visible}
+      onSelect={onSelect}
       onView={onView}
       onTurn={onTurn}
       onToggle={onToggle}
@@ -81,6 +90,8 @@ export const PageGrid = ({
   items,
   sizes,
   thumbs,
+  selected,
+  onSelect,
   onNeed,
   loadLarge,
   onItems,
@@ -130,6 +141,8 @@ export const PageGrid = ({
                 item={item}
                 size={sizes[item.index]}
                 thumb={thumbs[item.index]}
+                selected={selected.includes(item.id)}
+                onSelect={(range) => onSelect(item.id, range)}
                 onNeed={onNeed}
                 onView={() => setViewing(item.id)}
                 onTurn={() => onTurn(item.id)}

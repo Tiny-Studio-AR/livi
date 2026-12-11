@@ -15,7 +15,22 @@ use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
+/// El nombre que llevan los archivos nuevos cuando la ventana no manda uno.
 const SUFFIX: &str = "livi";
+
+/// Lo que se agrega al nombre del original: letras y números, nada que rompa una ruta.
+fn suffix_of(raw: &str) -> String {
+    let clean: String = raw
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(24)
+        .collect();
+    if clean.is_empty() {
+        SUFFIX.to_owned()
+    } else {
+        clean
+    }
+}
 
 /// Códigos que la ventana traduce a un mensaje.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -108,20 +123,26 @@ struct Saved {
     bytes: Option<u64>,
 }
 
-/// `foto.png` → `foto-livi.webp`, `foto-livi-2.webp`... el primero que no exista.
-pub fn candidate(input: &Path, extension: &str, attempt: u32) -> PathBuf {
+/// `foto.png` → `foto-comprimido.webp`, `foto-comprimido-2.webp`... el primero que no
+/// exista. El sufijo dice qué se le hizo al archivo.
+pub fn candidate(input: &Path, suffix: &str, extension: &str, attempt: u32) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();
     let name = match attempt {
-        1 => format!("{stem}-{SUFFIX}.{extension}"),
-        n => format!("{stem}-{SUFFIX}-{n}.{extension}"),
+        1 => format!("{stem}-{suffix}.{extension}"),
+        n => format!("{stem}-{suffix}-{n}.{extension}"),
     };
     input.with_file_name(name)
 }
 
 /// Crea el archivo de salida sin pisar nada, aunque dos hilos elijan el mismo nombre.
-fn save_beside(input: &Path, extension: &str, bytes: &[u8]) -> Result<PathBuf, JobError> {
+fn save_beside(
+    input: &Path,
+    suffix: &str,
+    extension: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, JobError> {
     for attempt in 1..1000 {
-        let target = candidate(input, extension, attempt);
+        let target = candidate(input, suffix, extension, attempt);
         match OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -169,7 +190,12 @@ fn for_each_parallel(items: &[String], stop: Stop, work: impl Fn(&str) + Sync) {
 }
 
 /// Con `lighter` (comprimir) nunca se guarda algo que pese igual o más que el original.
-fn image_one(path: &str, options: &ImageOptions, lighter: bool) -> Result<Option<Saved>, JobError> {
+fn image_one(
+    path: &str,
+    options: &ImageOptions,
+    lighter: bool,
+    suffix: &str,
+) -> Result<Option<Saved>, JobError> {
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     let mut out = images::process(&input, options)?;
     if lighter && out.bytes.len() >= input.len() && options.format.is_some() {
@@ -183,7 +209,7 @@ fn image_one(path: &str, options: &ImageOptions, lighter: bool) -> Result<Option
     if (lighter || out.same_shape) && out.bytes.len() >= input.len() {
         return Ok(None);
     }
-    let target = save_beside(Path::new(path), out.format.extension(), &out.bytes)?;
+    let target = save_beside(Path::new(path), suffix, out.format.extension(), &out.bytes)?;
     Ok(Some(Saved {
         path: target,
         bytes: Some(out.bytes.len() as u64),
@@ -191,12 +217,12 @@ fn image_one(path: &str, options: &ImageOptions, lighter: bool) -> Result<Option
 }
 
 /// Crea `informe-livi/`, `informe-livi-2/`... la primera carpeta que no exista.
-fn folder_beside(input: &Path) -> Result<PathBuf, JobError> {
+fn folder_beside(input: &Path, suffix: &str) -> Result<PathBuf, JobError> {
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();
     for attempt in 1..1000 {
         let name = match attempt {
-            1 => format!("{stem}-{SUFFIX}"),
-            n => format!("{stem}-{SUFFIX}-{n}"),
+            1 => format!("{stem}-{suffix}"),
+            n => format!("{stem}-{suffix}-{n}"),
         };
         let target = input.with_file_name(name);
         match fs::create_dir(&target) {
@@ -228,15 +254,17 @@ pub enum PdfOperation {
 /// `informe-livi/informe-01.pdf`... Si se cancela o falla, la carpeta se va.
 struct Numbered<'a> {
     input: &'a Path,
+    suffix: &'a str,
     extension: &'a str,
     stop: Stop<'a>,
     folder: Option<PathBuf>,
 }
 
 impl<'a> Numbered<'a> {
-    fn new(input: &'a Path, extension: &'a str, stop: Stop<'a>) -> Self {
+    fn new(input: &'a Path, suffix: &'a str, extension: &'a str, stop: Stop<'a>) -> Self {
         Self {
             input,
+            suffix,
             extension,
             stop,
             folder: None,
@@ -249,7 +277,7 @@ impl<'a> Numbered<'a> {
         }
         let folder = match &self.folder {
             Some(folder) => folder,
-            None => self.folder.insert(folder_beside(self.input)?),
+            None => self.folder.insert(folder_beside(self.input, self.suffix)?),
         };
         let stem = self.input.file_stem().unwrap_or_default().to_string_lossy();
         let digits = total.to_string().len();
@@ -272,13 +300,18 @@ impl<'a> Numbered<'a> {
     }
 }
 
-fn pdf_one(path: &str, operation: PdfOperation, stop: Stop) -> Result<Option<Saved>, JobError> {
+fn pdf_one(
+    path: &str,
+    operation: PdfOperation,
+    suffix: &str,
+    stop: Stop,
+) -> Result<Option<Saved>, JobError> {
     let input_path = Path::new(path);
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     match operation {
         PdfOperation::Rotate { turn } => {
             let out = pdf::rotate(&input, turn)?;
-            let target = save_beside(input_path, "pdf", &out)?;
+            let target = save_beside(input_path, suffix, "pdf", &out)?;
             // Girar no cambia el peso de verdad: no se muestra la diferencia.
             Ok(Some(Saved {
                 path: target,
@@ -287,7 +320,7 @@ fn pdf_one(path: &str, operation: PdfOperation, stop: Stop) -> Result<Option<Sav
         }
         PdfOperation::Split => {
             // Una sola página no se separa: no llega a escribirse nada.
-            let mut parts = Numbered::new(input_path, "pdf", stop);
+            let mut parts = Numbered::new(input_path, suffix, "pdf", stop);
             let split = pdf::split_each(&input, |index, total, part| {
                 parts.write(index, total, &part)
             });
@@ -300,14 +333,14 @@ fn pdf_one(path: &str, operation: PdfOperation, stop: Stop) -> Result<Option<Sav
             if out.len() >= input.len() {
                 return Ok(None);
             }
-            let target = save_beside(input_path, "pdf", &out)?;
+            let target = save_beside(input_path, suffix, "pdf", &out)?;
             Ok(Some(Saved {
                 path: target,
                 bytes: Some(out.len() as u64),
             }))
         }
         PdfOperation::Images { format } => {
-            let mut pages = Numbered::new(input_path, format.extension(), stop);
+            let mut pages = Numbered::new(input_path, suffix, format.extension(), stop);
             let rendered = crate::preview::render_each(path, format, |index, total, page| {
                 pages.write(index, total, &page)
             });
@@ -321,7 +354,12 @@ fn pdf_one(path: &str, operation: PdfOperation, stop: Stop) -> Result<Option<Sav
 type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
 
 /// Junta varios archivos en un PDF al lado del primero.
-fn combine_all(paths: &[String], combine: Combine, stop: Stop) -> Result<PathBuf, JobError> {
+fn combine_all(
+    paths: &[String],
+    combine: Combine,
+    suffix: &str,
+    stop: Stop,
+) -> Result<PathBuf, JobError> {
     let inputs = paths
         .iter()
         .map(|path| fs::read(path).map_err(|_| JobError::Read))
@@ -331,7 +369,7 @@ fn combine_all(paths: &[String], combine: Combine, stop: Stop) -> Result<PathBuf
         return Err(JobError::Cancelled);
     }
     let first = Path::new(paths.first().ok_or(JobError::Read)?);
-    save_beside(first, "pdf", &out)
+    save_beside(first, suffix, "pdf", &out)
 }
 
 /// Corre `work` sobre cada archivo y le avisa a la ventana cómo le fue.
@@ -363,10 +401,12 @@ pub async fn process_images(
     paths: Vec<String>,
     options: ImageOptions,
     lighter: bool,
+    suffix: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let suffix = suffix_of(&suffix);
         run_each(&app, job_id, &paths, |path, _| {
-            image_one(path, &options, lighter)
+            image_one(path, &options, lighter, &suffix)
         });
     })
     .await
@@ -386,11 +426,12 @@ pub async fn edit_pdf(
     path: String,
     pages: Vec<PageEdit>,
     total: usize,
+    suffix: String,
 ) -> Result<EditedPdf, JobError> {
     tauri::async_runtime::spawn_blocking(move || {
         let input = fs::read(&path).map_err(|_| JobError::Read)?;
         let out = guarded(|| pdf::edit(&input, &pages, total))?;
-        let target = save_beside(Path::new(&path), "pdf", &out)?;
+        let target = save_beside(Path::new(&path), &suffix_of(&suffix), "pdf", &out)?;
         Ok(EditedPdf {
             path: target.to_string_lossy().into_owned(),
             bytes: out.len() as u64,
@@ -401,7 +442,7 @@ pub async fn edit_pdf(
 }
 
 /// PDF o texto a Markdown, al lado del original. Un `.md` ya está en Markdown.
-fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
+fn markdown_one(path: &str, suffix: &str) -> Result<Option<Saved>, JobError> {
     let input_path = Path::new(path);
     let extension = input_path
         .extension()
@@ -416,7 +457,7 @@ fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
     } else {
         markdown::text_to_markdown(&markdown::decode_text(&input))
     };
-    let target = save_beside(input_path, "md", out.as_bytes())?;
+    let target = save_beside(input_path, suffix, "md", out.as_bytes())?;
     Ok(Some(Saved {
         path: target,
         bytes: None,
@@ -424,9 +465,15 @@ fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
 }
 
 #[tauri::command]
-pub async fn to_markdown(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+pub async fn to_markdown(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    suffix: String,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        run_each(&app, job_id, &paths, |path, _| markdown_one(path));
+        let suffix = suffix_of(&suffix);
+        run_each(&app, job_id, &paths, |path, _| markdown_one(path, &suffix));
     })
     .await
     .map_err(|error| error.to_string())
@@ -438,10 +485,12 @@ pub async fn process_pdfs(
     job_id: u32,
     paths: Vec<String>,
     operation: PdfOperation,
+    suffix: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let suffix = suffix_of(&suffix);
         run_each(&app, job_id, &paths, |path, stop| {
-            pdf_one(path, operation, stop)
+            pdf_one(path, operation, &suffix, stop)
         });
     })
     .await
@@ -450,8 +499,13 @@ pub async fn process_pdfs(
 
 /// Junta PDF e imágenes en un solo PDF, al lado del primero.
 #[tauri::command]
-pub async fn join_files(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
-    combine_job(app, job_id, paths, convert::join).await
+pub async fn join_files(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    suffix: String,
+) -> Result<(), String> {
+    combine_job(app, job_id, paths, convert::join, suffix_of(&suffix)).await
 }
 
 /// Cada archivo recibe el mismo resultado: el PDF que salió de juntarlos.
@@ -460,13 +514,14 @@ async fn combine_job(
     job_id: u32,
     paths: Vec<String>,
     combine: Combine,
+    suffix: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         for path in &paths {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
         }
         let cancelled = app.state::<Cancelled>();
-        let result = guarded(|| combine_all(&paths, combine, &|| cancelled.is(job_id)));
+        let result = guarded(|| combine_all(&paths, combine, &suffix, &|| cancelled.is(job_id)));
         if result
             .as_ref()
             .is_err_and(|error| *error == JobError::Cancelled)
@@ -495,13 +550,21 @@ mod tests {
     fn names_go_beside_the_original() {
         let input = Path::new("C:/fotos/viaje.png");
         assert_eq!(
-            candidate(input, "webp", 1),
-            Path::new("C:/fotos/viaje-livi.webp")
+            candidate(input, "comprimido", "webp", 1),
+            Path::new("C:/fotos/viaje-comprimido.webp")
         );
         assert_eq!(
-            candidate(input, "webp", 3),
-            Path::new("C:/fotos/viaje-livi-3.webp")
+            candidate(input, "comprimido", "webp", 3),
+            Path::new("C:/fotos/viaje-comprimido-3.webp")
         );
+    }
+
+    #[test]
+    fn a_suffix_only_keeps_what_is_safe_in_a_name() {
+        assert_eq!(suffix_of("comprimido"), "comprimido");
+        assert_eq!(suffix_of("1920px"), "1920px");
+        assert_eq!(suffix_of("../..\\x:y"), "xy");
+        assert_eq!(suffix_of(""), "livi");
     }
 
     #[test]
@@ -515,7 +578,7 @@ mod tests {
             .map(|_| input.to_string_lossy().into_owned())
             .collect();
         for_each_parallel(&items, &|| false, |_| {
-            save_beside(&input, "jpg", b"nuevo").unwrap();
+            save_beside(&input, "livi", "jpg", b"nuevo").unwrap();
         });
 
         assert_eq!(fs::read(dir.join("a-livi.jpg")).unwrap(), b"previo");
@@ -549,11 +612,11 @@ mod tests {
 
         let written = AtomicUsize::new(0);
         let stop = || written.fetch_add(1, Ordering::Relaxed) >= 2;
-        let result = pdf_one(&path, PdfOperation::Split, &stop);
+        let result = pdf_one(&path, PdfOperation::Split, "separado", &stop);
         assert!(matches!(result, Err(JobError::Cancelled)));
-        assert!(!dir.join("informe-livi").exists());
+        assert!(!dir.join("informe-separado").exists());
 
-        let saved = pdf_one(&path, PdfOperation::Split, &|| false)
+        let saved = pdf_one(&path, PdfOperation::Split, "separado", &|| false)
             .unwrap()
             .unwrap();
         assert_eq!(fs::read_dir(saved.path).unwrap().count(), 4);
@@ -579,12 +642,14 @@ mod tests {
             max_side: Some(1600),
         };
 
-        if let Some(saved) = image_one(&path, &options, true).unwrap() {
+        if let Some(saved) = image_one(&path, &options, true, "comprimido").unwrap() {
             assert!(saved.bytes.unwrap() < weight);
             assert_eq!(saved.path.extension().unwrap(), "png");
         }
         // Convertir es otra cosa: el formato pedido se respeta aunque pese más.
-        let converted = image_one(&path, &options, false).unwrap().unwrap();
+        let converted = image_one(&path, &options, false, "convertido")
+            .unwrap()
+            .unwrap();
         assert_eq!(converted.path.extension().unwrap(), "jpg");
         assert!(converted.bytes.unwrap() > weight);
         fs::remove_dir_all(&dir).unwrap();

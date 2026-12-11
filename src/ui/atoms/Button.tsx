@@ -30,7 +30,7 @@ export const Button = ({
     type={type}
     className={cn(
       'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap transition-colors duration-100 disabled:pointer-events-none',
-      size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3 text-[13px]',
+      size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[14px]',
       variants[variant],
       className,
     )}
