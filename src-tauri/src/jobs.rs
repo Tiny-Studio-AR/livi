@@ -4,10 +4,10 @@
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::convert::{self, PdfLevel};
 use crate::images::{self, Format, ImageOptions};
@@ -30,7 +30,28 @@ pub enum JobError {
     Locked,
     /// PDF sin texto que leer, por ejemplo escaneado.
     NoText,
+    /// Se canceló a mitad de un archivo. No llega a la ventana: ese archivo vuelve a quedar sin resultado.
+    #[serde(skip)]
+    Cancelled,
 }
+
+/// La última tarea cancelada. Los archivos que todavía no empezaron no se procesan.
+#[derive(Default)]
+pub struct Cancelled(AtomicU32);
+
+impl Cancelled {
+    fn is(&self, job_id: u32) -> bool {
+        self.0.load(Ordering::Relaxed) == job_id
+    }
+}
+
+#[tauri::command]
+pub fn cancel_job(state: State<'_, Cancelled>, job_id: u32) {
+    state.0.store(job_id, Ordering::Relaxed);
+}
+
+/// Dice si hay que dejar de trabajar.
+type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -127,7 +148,7 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError>
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err(JobError::Decode))
 }
 
-fn for_each_parallel(items: &[String], work: impl Fn(&str) + Sync) {
+fn for_each_parallel(items: &[String], stop: Stop, work: impl Fn(&str) + Sync) {
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -137,7 +158,9 @@ fn for_each_parallel(items: &[String], work: impl Fn(&str) + Sync) {
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
-                while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while !stop()
+                    && let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed))
+                {
                     work(item);
                 }
             });
@@ -145,10 +168,19 @@ fn for_each_parallel(items: &[String], work: impl Fn(&str) + Sync) {
     });
 }
 
-fn image_one(path: &str, options: &ImageOptions) -> Result<Option<Saved>, JobError> {
+/// Con `lighter` (comprimir) nunca se guarda algo que pese igual o más que el original.
+fn image_one(path: &str, options: &ImageOptions, lighter: bool) -> Result<Option<Saved>, JobError> {
     let input = fs::read(path).map_err(|_| JobError::Read)?;
-    let out = images::process(&input, options)?;
-    if out.same_shape && out.bytes.len() >= input.len() {
+    let mut out = images::process(&input, options)?;
+    if lighter && out.bytes.len() >= input.len() && options.format.is_some() {
+        // El formato pedido la hacía más pesada (una captura a JPG): va en el suyo.
+        let own = ImageOptions {
+            format: None,
+            ..*options
+        };
+        out = images::process(&input, &own)?;
+    }
+    if (lighter || out.same_shape) && out.bytes.len() >= input.len() {
         return Ok(None);
     }
     let target = save_beside(Path::new(path), out.format.extension(), &out.bytes)?;
@@ -192,22 +224,55 @@ pub enum PdfOperation {
     },
 }
 
-/// Guarda varios archivos numerados en una carpeta nueva al lado del original.
-fn save_numbered(input: &Path, parts: &[Vec<u8>], extension: &str) -> Result<Saved, JobError> {
-    let folder = folder_beside(input)?;
-    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
-    let digits = parts.len().to_string().len();
-    for (index, part) in parts.iter().enumerate() {
-        let name = format!("{stem}-{:0digits$}.{extension}", index + 1);
-        fs::write(folder.join(name), part).map_err(|_| JobError::Write)?;
-    }
-    Ok(Saved {
-        path: folder,
-        bytes: None,
-    })
+/// Escribe archivos numerados en una carpeta nueva al lado del original, de a uno:
+/// `informe-livi/informe-01.pdf`... Si se cancela o falla, la carpeta se va.
+struct Numbered<'a> {
+    input: &'a Path,
+    extension: &'a str,
+    stop: Stop<'a>,
+    folder: Option<PathBuf>,
 }
 
-fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobError> {
+impl<'a> Numbered<'a> {
+    fn new(input: &'a Path, extension: &'a str, stop: Stop<'a>) -> Self {
+        Self {
+            input,
+            extension,
+            stop,
+            folder: None,
+        }
+    }
+
+    fn write(&mut self, index: usize, total: usize, bytes: &[u8]) -> Result<(), JobError> {
+        if (self.stop)() {
+            return Err(JobError::Cancelled);
+        }
+        let folder = match &self.folder {
+            Some(folder) => folder,
+            None => self.folder.insert(folder_beside(self.input)?),
+        };
+        let stem = self.input.file_stem().unwrap_or_default().to_string_lossy();
+        let digits = total.to_string().len();
+        let name = format!("{stem}-{:0digits$}.{}", index + 1, self.extension);
+        fs::write(folder.join(name), bytes).map_err(|_| JobError::Write)
+    }
+
+    /// La carpeta con todo adentro, o nada si el trabajo no terminó bien.
+    fn finish<T>(self, result: Result<T, JobError>) -> Result<Option<PathBuf>, JobError> {
+        match result {
+            Ok(_) => Ok(self.folder),
+            Err(error) => {
+                // La carpeta la creó esta tarea recién: adentro solo hay páginas a medias.
+                if let Some(folder) = &self.folder {
+                    let _ = fs::remove_dir_all(folder);
+                }
+                Err(error)
+            }
+        }
+    }
+}
+
+fn pdf_one(path: &str, operation: PdfOperation, stop: Stop) -> Result<Option<Saved>, JobError> {
     let input_path = Path::new(path);
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     match operation {
@@ -221,21 +286,12 @@ fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobErro
             }))
         }
         PdfOperation::Split => {
-            let stem = input_path.file_stem().unwrap_or_default().to_string_lossy();
-            let mut folder: Option<PathBuf> = None;
-            let total = pdf::split_each(&input, |index, total, part| {
-                let target = match &folder {
-                    Some(folder) => folder.clone(),
-                    None => folder.insert(folder_beside(input_path)?).clone(),
-                };
-                let digits = total.to_string().len();
-                let name = format!("{stem}-{:0digits$}.pdf", index + 1);
-                fs::write(target.join(name), part).map_err(|_| JobError::Write)
-            })?;
-            // Una sola página no se separa.
-            if total < 2 {
-                return Ok(None);
-            }
+            // Una sola página no se separa: no llega a escribirse nada.
+            let mut parts = Numbered::new(input_path, "pdf", stop);
+            let split = pdf::split_each(&input, |index, total, part| {
+                parts.write(index, total, &part)
+            });
+            let folder = parts.finish(split)?;
             Ok(folder.map(|path| Saved { path, bytes: None }))
         }
         PdfOperation::Compress { level } => {
@@ -251,8 +307,12 @@ fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobErro
             }))
         }
         PdfOperation::Images { format } => {
-            let pages = crate::preview::render_pages(path, format)?;
-            save_numbered(input_path, &pages, format.extension()).map(Some)
+            let mut pages = Numbered::new(input_path, format.extension(), stop);
+            let rendered = crate::preview::render_each(path, format, |index, total, page| {
+                pages.write(index, total, &page)
+            });
+            let folder = pages.finish(rendered)?;
+            Ok(folder.map(|path| Saved { path, bytes: None }))
         }
     }
 }
@@ -261,14 +321,39 @@ fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobErro
 type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
 
 /// Junta varios archivos en un PDF al lado del primero.
-fn combine_all(paths: &[String], combine: Combine) -> Result<PathBuf, JobError> {
+fn combine_all(paths: &[String], combine: Combine, stop: Stop) -> Result<PathBuf, JobError> {
     let inputs = paths
         .iter()
         .map(|path| fs::read(path).map_err(|_| JobError::Read))
         .collect::<Result<Vec<_>, _>>()?;
     let out = combine(&inputs)?;
+    if stop() {
+        return Err(JobError::Cancelled);
+    }
     let first = Path::new(paths.first().ok_or(JobError::Read)?);
     save_beside(first, "pdf", &out)
+}
+
+/// Corre `work` sobre cada archivo y le avisa a la ventana cómo le fue.
+fn run_each(
+    app: &AppHandle,
+    job_id: u32,
+    paths: &[String],
+    work: impl Fn(&str, Stop) -> Result<Option<Saved>, JobError> + Sync,
+) {
+    let cancelled = app.state::<Cancelled>();
+    let stop = || cancelled.is(job_id);
+    for_each_parallel(paths, &stop, |path| {
+        let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
+        let result = guarded(|| work(path, &stop));
+        if result
+            .as_ref()
+            .is_err_and(|error| *error == JobError::Cancelled)
+        {
+            return;
+        }
+        let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
+    });
 }
 
 #[tauri::command]
@@ -277,12 +362,11 @@ pub async fn process_images(
     job_id: u32,
     paths: Vec<String>,
     options: ImageOptions,
+    lighter: bool,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        for_each_parallel(&paths, |path| {
-            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = guarded(|| image_one(path, &options));
-            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
+        run_each(&app, job_id, &paths, |path, _| {
+            image_one(path, &options, lighter)
         });
     })
     .await
@@ -342,11 +426,7 @@ fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
 #[tauri::command]
 pub async fn to_markdown(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        for_each_parallel(&paths, |path| {
-            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = guarded(|| markdown_one(path));
-            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
-        });
+        run_each(&app, job_id, &paths, |path, _| markdown_one(path));
     })
     .await
     .map_err(|error| error.to_string())
@@ -360,26 +440,18 @@ pub async fn process_pdfs(
     operation: PdfOperation,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        for_each_parallel(&paths, |path| {
-            let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = guarded(|| pdf_one(path, operation));
-            let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
+        run_each(&app, job_id, &paths, |path, stop| {
+            pdf_one(path, operation, stop)
         });
     })
     .await
     .map_err(|error| error.to_string())
 }
 
-/// Une los PDF en uno, al lado del primero.
+/// Junta PDF e imágenes en un solo PDF, al lado del primero.
 #[tauri::command]
-pub async fn merge_pdfs(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
-    combine_job(app, job_id, paths, pdf::merge).await
-}
-
-/// Junta las imágenes en un PDF, una por página, al lado de la primera.
-#[tauri::command]
-pub async fn images_to_pdf(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
-    combine_job(app, job_id, paths, convert::images_to_pdf).await
+pub async fn join_files(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+    combine_job(app, job_id, paths, convert::join).await
 }
 
 /// Cada archivo recibe el mismo resultado: el PDF que salió de juntarlos.
@@ -393,7 +465,14 @@ async fn combine_job(
         for path in &paths {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
         }
-        let result = guarded(|| combine_all(&paths, combine));
+        let cancelled = app.state::<Cancelled>();
+        let result = guarded(|| combine_all(&paths, combine, &|| cancelled.is(job_id)));
+        if result
+            .as_ref()
+            .is_err_and(|error| *error == JobError::Cancelled)
+        {
+            return;
+        }
         for path in &paths {
             let each = result.clone().map(|target| {
                 Some(Saved {
@@ -435,7 +514,7 @@ mod tests {
         let items: Vec<String> = (0..6)
             .map(|_| input.to_string_lossy().into_owned())
             .collect();
-        for_each_parallel(&items, |_| {
+        for_each_parallel(&items, &|| false, |_| {
             save_beside(&input, "jpg", b"nuevo").unwrap();
         });
 
@@ -446,6 +525,68 @@ mod tests {
                 b"nuevo"
             );
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_job_leaves_the_rest_untouched() {
+        let items: Vec<String> = (0..200).map(|n| n.to_string()).collect();
+        let done = AtomicUsize::new(0);
+        for_each_parallel(&items, &|| done.load(Ordering::Relaxed) >= 3, |_| {
+            done.fetch_add(1, Ordering::Relaxed);
+        });
+        // Cada hilo termina lo que tenía entre manos y no toma nada más.
+        assert!(done.load(Ordering::Relaxed) < 100);
+    }
+
+    #[test]
+    fn a_cancelled_split_removes_its_folder() {
+        let dir = std::env::temp_dir().join(format!("livi-cancel-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let input = dir.join("informe.pdf");
+        fs::write(&input, crate::pdf::tests::sample(4)).unwrap();
+        let path = input.to_string_lossy().into_owned();
+
+        let written = AtomicUsize::new(0);
+        let stop = || written.fetch_add(1, Ordering::Relaxed) >= 2;
+        let result = pdf_one(&path, PdfOperation::Split, &stop);
+        assert!(matches!(result, Err(JobError::Cancelled)));
+        assert!(!dir.join("informe-livi").exists());
+
+        let saved = pdf_one(&path, PdfOperation::Split, &|| false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fs::read_dir(saved.path).unwrap().count(), 4);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn compressing_never_saves_something_heavier() {
+        let dir = std::env::temp_dir().join(format!("livi-lighter-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Una captura: colores planos. En PNG pesa poco; en JPG, más.
+        let capture = image::RgbImage::from_fn(400, 300, |x, y| {
+            let dark = (x / 50 + y / 50) % 2 == 0;
+            image::Rgb(if dark { [20, 20, 30] } else { [255, 255, 255] })
+        });
+        let input = dir.join("captura.png");
+        capture.save(&input).unwrap();
+        let weight = fs::metadata(&input).unwrap().len();
+        let path = input.to_string_lossy().into_owned();
+        let options = ImageOptions {
+            format: Some(crate::images::Format::Jpg),
+            quality: 75,
+            max_side: Some(1600),
+        };
+
+        if let Some(saved) = image_one(&path, &options, true).unwrap() {
+            assert!(saved.bytes.unwrap() < weight);
+            assert_eq!(saved.path.extension().unwrap(), "png");
+        }
+        // Convertir es otra cosa: el formato pedido se respeta aunque pese más.
+        let converted = image_one(&path, &options, false).unwrap().unwrap();
+        assert_eq!(converted.path.extension().unwrap(), "jpg");
+        assert!(converted.bytes.unwrap() > weight);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

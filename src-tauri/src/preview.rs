@@ -51,17 +51,38 @@ mod platform {
         render(&document, index, width)
     }
 
-    /// Cada página en PNG, a `dpi` puntos por pulgada.
-    pub fn all_pages(path: &str, dpi: f32) -> windows::core::Result<Vec<Vec<u8>>> {
+    /// Varias miniaturas con el PDF abierto una sola vez. La que falla queda vacía.
+    pub fn thumbnails(
+        path: &str,
+        indexes: &[u32],
+        width: u32,
+    ) -> windows::core::Result<Vec<Vec<u8>>> {
         let document = open(path)?;
-        (0..document.PageCount()?)
-            .map(|index| {
-                // El tamaño viene en píxeles de 96 por pulgada.
-                let width = document.GetPage(index)?.Size()?.Width;
-                let pixels = (width / 96.0 * dpi).round().clamp(16.0, 10_000.0) as u32;
-                render(&document, index, pixels)
-            })
-            .collect()
+        Ok(indexes
+            .iter()
+            .map(|index| render(&document, *index, width).unwrap_or_default())
+            .collect())
+    }
+
+    /// Un PDF abierto para sacarle las páginas en PNG, de a una.
+    pub struct Pages(PdfDocument);
+
+    impl Pages {
+        pub fn open(path: &str) -> windows::core::Result<Self> {
+            open(path).map(Self)
+        }
+
+        pub fn count(&self) -> windows::core::Result<u32> {
+            self.0.PageCount()
+        }
+
+        /// La página `index` a `dpi` puntos por pulgada.
+        pub fn page(&self, index: u32, dpi: f32) -> windows::core::Result<Vec<u8>> {
+            // El tamaño viene en píxeles de 96 por pulgada.
+            let width = self.0.GetPage(index)?.Size()?.Width;
+            let pixels = (width / 96.0 * dpi).round().clamp(16.0, 10_000.0) as u32;
+            render(&self.0, index, pixels)
+        }
     }
 
     fn render(document: &PdfDocument, index: u32, width: u32) -> windows::core::Result<Vec<u8>> {
@@ -80,25 +101,34 @@ mod platform {
     }
 }
 
-/// PDF a imágenes, una por página. Llama a Windows: correr fuera del hilo de la ventana.
-pub fn render_pages(path: &str, format: Format) -> Result<Vec<Vec<u8>>, JobError> {
+/// PDF a imágenes. Cada página se entrega apenas está lista, para no tenerlas todas
+/// en memoria. Llama a Windows: correr fuera del hilo de la ventana.
+pub fn render_each(
+    path: &str,
+    format: Format,
+    mut page: impl FnMut(usize, usize, Vec<u8>) -> Result<(), JobError>,
+) -> Result<(), JobError> {
     #[cfg(windows)]
     {
-        let pages = platform::all_pages(path, EXPORT_DPI).map_err(|_| JobError::Decode)?;
-        if format == Format::Png {
-            return Ok(pages);
+        let pages = platform::Pages::open(path).map_err(|_| JobError::Decode)?;
+        let total = pages.count().map_err(|_| JobError::Decode)?;
+        for index in 0..total {
+            let png = pages
+                .page(index, EXPORT_DPI)
+                .map_err(|_| JobError::Decode)?;
+            let bytes = if format == Format::Png {
+                png
+            } else {
+                let image = image::load_from_memory(&png).map_err(|_| JobError::Decode)?;
+                crate::images::to_jpeg(&image, 88)?
+            };
+            page(index as usize, total as usize, bytes)?;
         }
-        pages
-            .iter()
-            .map(|png| {
-                let image = image::load_from_memory(png).map_err(|_| JobError::Decode)?;
-                crate::images::to_jpeg(&image, 88)
-            })
-            .collect()
+        Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = (path, format, EXPORT_DPI);
+        let _ = (path, format, EXPORT_DPI, &mut page);
         Err(JobError::Unsupported)
     }
 }
@@ -114,8 +144,46 @@ pub async fn pdf_pages(path: String) -> Result<Vec<PageSize>, String> {
     Err(format!("sin vista previa: {path}"))
 }
 
+/// Tope de miniaturas por pedido y de ancho de una página dibujada.
+const BATCH_LIMIT: usize = 64;
+const MAX_WIDTH: u32 = 4000;
+
+/// Varias imágenes en una sola respuesta: por cada una, el número de página y el
+/// largo (los dos de 4 bytes, el menos significativo primero) y después el PNG.
+fn frame(indexes: &[u32], images: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(images.iter().map(|image| image.len() + 8).sum());
+    for (index, image) in indexes.iter().zip(images) {
+        out.extend_from_slice(&index.to_le_bytes());
+        out.extend_from_slice(&(image.len() as u32).to_le_bytes());
+        out.extend_from_slice(image);
+    }
+    out
+}
+
+/// Miniaturas de varias páginas en un solo viaje, con el PDF abierto una sola vez.
+#[tauri::command]
+pub async fn pdf_thumbnails(
+    path: String,
+    indexes: Vec<u32>,
+    width: u32,
+) -> Result<Response, String> {
+    let indexes: Vec<u32> = indexes.into_iter().take(BATCH_LIMIT).collect();
+    let width = width.clamp(16, MAX_WIDTH);
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        platform::thumbnails(&path, &indexes, width).map(|images| frame(&indexes, &images))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(Response::new)
+    .map_err(|error| error.message());
+    #[cfg(not(windows))]
+    Err(format!("sin vista previa: {path} {indexes:?} {width}"))
+}
+
 #[tauri::command]
 pub async fn pdf_thumbnail(path: String, index: u32, width: u32) -> Result<Response, String> {
+    let width = width.clamp(16, MAX_WIDTH);
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || platform::thumbnail(&path, index, width))
         .await
@@ -124,4 +192,18 @@ pub async fn pdf_thumbnail(path: String, index: u32, width: u32) -> Result<Respo
         .map_err(|error| error.message());
     #[cfg(not(windows))]
     Err(format!("sin vista previa: {path} {index} {width}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_each_page_with_its_number_and_length() {
+        let out = frame(&[4, 9], &[vec![1, 2, 3], Vec::new()]);
+        assert_eq!(
+            out,
+            [4, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 9, 0, 0, 0, 0, 0, 0, 0]
+        );
+    }
 }

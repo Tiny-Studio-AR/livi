@@ -54,6 +54,7 @@
               <uap:FileType>.png</uap:FileType>
               <uap:FileType>.webp</uap:FileType>
               <uap:FileType>.jfif</uap:FileType>
+              <uap:FileType>.jpe</uap:FileType>
               <uap:FileType>.bmp</uap:FileType>
               <uap:FileType>.gif</uap:FileType>
               <uap:FileType>.tif</uap:FileType>
@@ -82,6 +83,9 @@
               <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
             </desktop5:ItemType>
             <desktop5:ItemType Type=".jfif">
+              <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".jpe">
               <desktop5:Verb Id="LiviCompress" Clsid="FC7F31C5-4570-4ED8-81EF-2D6833519CD2" />
             </desktop5:ItemType>
             <desktop5:ItemType Type=".bmp">

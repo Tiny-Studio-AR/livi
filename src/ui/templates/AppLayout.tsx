@@ -25,7 +25,11 @@ export const AppLayout = ({
   highlighted,
   children,
 }: AppLayoutProps) => (
-  <div className="flex h-full flex-col bg-canvas">
+  <div className="relative flex h-full flex-col bg-canvas">
+    {/* Soltar vale en toda la ventana: el borde lo dice esté donde esté el cursor. */}
+    {highlighted && (
+      <div className="pointer-events-none absolute inset-0 z-30 border-2 border-brand" />
+    )}
     {banner}
     <div className="flex min-h-0 flex-1">
       <aside

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { FileText, FolderOpen, Image, Type, X } from 'lucide-react'
+import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
+import { FileText, FolderOpen, GripVertical, Image, Type, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import type { FileKind } from '@/lib/ipc'
 import { useT } from '@/lib/i18n'
@@ -20,6 +20,30 @@ const unchangedKey = {
   text: 'result.alreadyMarkdown',
 } as const
 
+/** Un nombre largo se corta antes de la extensión, que queda siempre a la vista. */
+const FileName = ({ name, className }: { name: string; className?: string }) => {
+  const dot = name.lastIndexOf('.')
+  const cut = dot > 0 ? dot : name.length
+  return (
+    <span className={cn('flex min-w-0', className)}>
+      <span className="truncate">{name.slice(0, cut)}</span>
+      <span className="shrink-0">{name.slice(cut)}</span>
+    </span>
+  )
+}
+
+/** Lo que hace arrastrable la fila (dnd-kit). */
+export type RowDrag = {
+  rowRef: Ref<HTMLLIElement>
+  style: CSSProperties
+  /** Va en la fila: arrastrar con el mouse desde cualquier parte. */
+  row?: HTMLAttributes<HTMLLIElement>
+  /** Va en la manija: mover con el teclado. */
+  handleRef: Ref<HTMLButtonElement>
+  handle: HTMLAttributes<HTMLButtonElement>
+  dragging: boolean
+}
+
 type FileRowProps = {
   name: string
   path: string
@@ -30,6 +54,9 @@ type FileRowProps = {
   output?: { name: string; size?: string; ratio?: number }
   error?: JobError | null
   locked: boolean
+  /** La acción elegida no toca este archivo. */
+  dimmed?: boolean
+  drag?: RowDrag
   onReveal?: () => void
   onRemove: () => void
 }
@@ -43,6 +70,8 @@ export const FileRow = ({
   output,
   error,
   locked,
+  dimmed,
+  drag,
   onReveal,
   onRemove,
 }: FileRowProps) => {
@@ -63,35 +92,58 @@ export const FileRow = ({
     result = <span className="text-[12px] text-positive">{t('result.done')}</span>
   } else if (status === 'unchanged') {
     result = <span className="text-[12px] text-text-muted">{t(unchangedKey[kind])}</span>
-  } else if (status === 'error' && error) {
-    result = (
-      <span className="block truncate text-[12px] text-danger" title={t(`error.${error}`)}>
-        {t(`error.${error}`)}
-      </span>
-    )
   }
+  // El error va debajo del nombre, entero: dice qué pasó y qué hacer.
+  const failure = status === 'error' && error ? t(`error.${error}`) : null
 
   return (
     <li
+      ref={drag?.rowRef}
+      style={drag?.style}
+      {...drag?.row}
       className={cn(
-        'flex min-h-12 items-center gap-3 border-b border-line px-5 py-2 transition-opacity duration-150',
-        status === 'waiting' && 'opacity-60',
+        'group relative flex min-h-12 items-center gap-3 border-b border-line bg-canvas px-5 py-2',
+        drag?.dragging && 'z-10 shadow-float',
       )}
     >
-      <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] text-text" title={path}>
-          {name}
-          {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
-          <span className="sr-only">, {t(`kind.${kind}`)}</span>
-        </span>
-        {output && (
-          <span className="truncate text-[12px] text-text-muted" title={output.name}>
-            {output.name}
-          </span>
+      {drag && (
+        <button
+          type="button"
+          ref={drag.handleRef}
+          {...drag.handle}
+          aria-label={t('files.move', name)}
+          className="absolute top-1/2 left-0.5 flex h-8 w-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-[4px] text-text-muted opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+        >
+          <GripVertical className="size-3.5" aria-hidden />
+        </button>
+      )}
+      <span
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-150',
+          (status === 'waiting' || dimmed) && 'opacity-50',
         )}
+      >
+        <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 text-[13px] text-text" title={path}>
+            <FileName name={name} />
+            {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
+            <span className="sr-only">, {t(`kind.${kind}`)}</span>
+          </span>
+          {failure ? (
+            <span className="text-[12px] text-pretty text-danger">{failure}</span>
+          ) : (
+            output && (
+              <span className="flex min-w-0 gap-1 text-[12px] text-text-muted" title={output.name}>
+                <span className="shrink-0">{t('files.savedAs')}</span>
+                <FileName name={output.name} />
+              </span>
+            )
+          )}
+        </span>
+        {/* Tan ancha como lo que muestra: el nombre se queda con el resto. */}
+        <span className="max-w-52 shrink-0 text-right">{result}</span>
       </span>
-      <span className="w-36 shrink-0 text-right @md:w-44 @xl:w-52">{result}</span>
       <span className="flex w-16 shrink-0 justify-end">
         {onReveal && (
           <Tooltip content={t('files.reveal')} side="left">

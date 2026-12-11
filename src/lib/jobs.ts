@@ -1,8 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { ImageOptions } from '@/lib/imageActions'
 import type { FileInfo } from '@/lib/ipc'
-import type { PdfChoice, PdfLevel, PdfTurn } from '@/lib/pdfActions'
 
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
@@ -25,8 +23,19 @@ export type FileEntry = FileInfo & {
   error?: JobError | null
 }
 
+export type ImageFormat = 'jpg' | 'png' | 'webp' | 'avif'
+
+export type ImageOptions = {
+  /** `null` mantiene el formato de origen. */
+  format: ImageFormat | null
+  quality: number
+  maxSide: number | null
+}
+
+/** Buena calidad se nota poco; lo más liviano es para mandar por mail o subir a un formulario. */
+export type PdfLevel = 'balanced' | 'smallest'
+
 export type PdfOperation =
-  | { kind: 'rotate'; turn: PdfTurn }
   | { kind: 'split' }
   | { kind: 'compress'; level: PdfLevel }
   | { kind: 'images'; format: 'jpg' | 'png' }
@@ -34,10 +43,11 @@ export type PdfOperation =
 /** Arranca una tarea sobre `paths`; el avance llega por `onJobProgress`. */
 export type JobStart = (jobId: number, paths: string[]) => Promise<void>
 
+/** Con `lighter` (comprimir) no se guarda nada que pese igual o más que el original. */
 export const processImages =
-  (options: ImageOptions): JobStart =>
+  (options: ImageOptions, lighter = false): JobStart =>
   (jobId, paths) =>
-    invoke('process_images', { jobId, paths, options })
+    invoke('process_images', { jobId, paths, options, lighter })
 
 export const processPdfs =
   (operation: PdfOperation): JobStart =>
@@ -47,28 +57,11 @@ export const processPdfs =
 /** PDF o texto a Markdown, un .md al lado de cada archivo. */
 export const toMarkdown: JobStart = (jobId, paths) => invoke('to_markdown', { jobId, paths })
 
-export const mergePdfs: JobStart = (jobId, paths) => invoke('merge_pdfs', { jobId, paths })
+/** PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página. */
+export const joinFiles: JobStart = (jobId, paths) => invoke('join_files', { jobId, paths })
 
-/** Todas las imágenes en un PDF, una por página. */
-export const imagesToPdf: JobStart = (jobId, paths) => invoke('images_to_pdf', { jobId, paths })
-
-/** La tarea que corresponde a cada opción de PDF (Páginas se guarda aparte). */
-export const pdfJob = (choice: Exclude<PdfChoice, { action: 'pages' }>): JobStart => {
-  switch (choice.action) {
-    case 'merge':
-      return mergePdfs
-    case 'split':
-      return processPdfs({ kind: 'split' })
-    case 'rotate':
-      return processPdfs({ kind: 'rotate', turn: choice.turn })
-    case 'compress':
-      return processPdfs({ kind: 'compress', level: choice.level })
-    case 'convert':
-      return choice.to === 'markdown'
-        ? toMarkdown
-        : processPdfs({ kind: 'images', format: choice.to })
-  }
-}
+/** Los archivos que todavía no empezaron no se procesan. */
+export const cancelJob = (jobId: number) => invoke<void>('cancel_job', { jobId })
 
 export const onJobProgress = (handler: (progress: JobProgress) => void) =>
   listen<JobProgress>('job-progress', ({ payload }) => handler(payload))

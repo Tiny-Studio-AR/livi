@@ -38,13 +38,26 @@ fn load(bytes: &[u8]) -> Result<Document, JobError> {
     Ok(document)
 }
 
+/// Escribe el PDF compacto: los objetos chicos van juntos y comprimidos, como
+/// los guarda cualquier programa actual (PDF 1.5). Baja el peso sin tocar el contenido.
+pub fn write(document: &mut Document) -> Result<Vec<u8>, JobError> {
+    let options = lopdf::SaveOptions::builder()
+        .use_object_streams(true)
+        .use_xref_streams(true)
+        .compression_level(9)
+        .build();
+    let mut out = Vec::new();
+    document
+        .save_with_options(&mut out, options)
+        .map_err(|_| JobError::Encode)?;
+    Ok(out)
+}
+
 fn save(mut document: Document) -> Result<Vec<u8>, JobError> {
     document.prune_objects();
     document.renumber_objects();
     document.compress();
-    let mut out = Vec::new();
-    document.save_to(&mut out).map_err(|_| JobError::Encode)?;
-    Ok(out)
+    write(&mut document)
 }
 
 /// Busca un atributo en la página y, si no está, en sus padres.
@@ -101,21 +114,87 @@ pub fn split_each(
     mut part: impl FnMut(usize, usize, Vec<u8>) -> Result<(), JobError>,
 ) -> Result<usize, JobError> {
     let document = load(bytes)?;
-    let total = document.get_pages().len();
+    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
+    let total = pages.len();
     if total < 2 {
         return Ok(total);
     }
-    for index in 0..total {
-        let single = rebuild(
-            &document,
-            &[PageEdit {
-                index: index as u32,
-                rotate: 0,
-            }],
-        )?;
-        part(index, total, single)?;
+    for (index, page) in pages.into_iter().enumerate() {
+        part(index, total, single(&document, page)?)?;
     }
     Ok(total)
+}
+
+/// Anota las referencias que salen de un objeto.
+fn references(object: &Object, found: &mut Vec<ObjectId>) {
+    match object {
+        Object::Reference(id) => found.push(*id),
+        Object::Array(items) => items.iter().for_each(|item| references(item, found)),
+        Object::Dictionary(dictionary) => dictionary
+            .iter()
+            .for_each(|(_, value)| references(value, found)),
+        Object::Stream(stream) => stream
+            .dict
+            .iter()
+            .for_each(|(_, value)| references(value, found)),
+        _ => {}
+    }
+}
+
+/// Un PDF con una sola página y lo que ella usa. Se copia solo eso: un documento
+/// de cientos de páginas no se duplica entero por cada una.
+fn single(source: &Document, page: ObjectId) -> Result<Vec<u8>, JobError> {
+    let mut document = Document::with_version(source.version.clone());
+    let pages_id = (source.max_id + 1, 0);
+    let catalog_id = (source.max_id + 2, 0);
+    let mut dictionary = flatten(source, page)?;
+    dictionary.set("Parent", pages_id);
+
+    let mut pending = Vec::new();
+    references(&Object::Dictionary(dictionary.clone()), &mut pending);
+    let info = source
+        .trailer
+        .get(b"Info")
+        .and_then(Object::as_reference)
+        .ok();
+    pending.extend(info);
+    let mut seen = std::collections::HashSet::from([page]);
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Ok(object) = source.get_object(id) else {
+            continue;
+        };
+        // Las otras páginas quedan afuera aunque un enlace o un formulario las nombre.
+        let kind = object.type_name().unwrap_or_default();
+        if kind == b"Page" || kind == b"Pages" {
+            continue;
+        }
+        references(object, &mut pending);
+        document.objects.insert(id, object.clone());
+    }
+    document
+        .objects
+        .insert(page, Object::Dictionary(dictionary));
+
+    let mut node = Dictionary::new();
+    node.set("Type", "Pages");
+    node.set("Count", 1);
+    node.set("Kids", vec![Object::Reference(page)]);
+    document.objects.insert(pages_id, Object::Dictionary(node));
+    let mut catalog = Dictionary::new();
+    catalog.set("Type", "Catalog");
+    catalog.set("Pages", pages_id);
+    document
+        .objects
+        .insert(catalog_id, Object::Dictionary(catalog));
+    document.trailer.set("Root", catalog_id);
+    if let Some(info) = info {
+        document.trailer.set("Info", info);
+    }
+    document.max_id = source.max_id + 2;
+    save(document)
 }
 
 /// Copia a la página lo que heredaba de sus padres, para poder moverla de nodo.
@@ -429,6 +508,39 @@ pub mod tests {
         for (index, part) in parts.iter().enumerate() {
             assert_eq!(page_texts(part), [format!("{}", index + 1)]);
         }
+    }
+
+    #[test]
+    fn a_split_page_carries_only_what_it_uses() {
+        let parts = split(&sample(3)).unwrap();
+        let first = Document::load_mem(&parts[0]).unwrap();
+        // La fuente heredada viaja con la página; el texto de las otras, no.
+        let page = first.get_pages().into_values().next().unwrap();
+        assert!(first.get_dictionary(page).unwrap().has(b"Resources"));
+        let streams: Vec<String> = first
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .filter_map(|s| s.decompressed_content().ok())
+            .map(|content| String::from_utf8_lossy(&content).into_owned())
+            .collect();
+        assert!(streams.iter().any(|content| content.contains("(1)")));
+        assert!(!streams.iter().any(|content| content.contains("(2)")));
+    }
+
+    #[test]
+    fn saved_files_are_compact_and_still_open() {
+        // Muchos objetos chicos: es donde juntarlos y comprimirlos más rinde.
+        let source = sample(60);
+        let rotated = rotate(&source, Turn::Right).unwrap();
+        assert!(
+            rotated.len() < source.len(),
+            "{} -> {}",
+            source.len(),
+            rotated.len()
+        );
+        assert_eq!(rotations(&rotated), vec![90; 60]);
+        assert_eq!(page_texts(&rotated).len(), 60);
     }
 
     #[test]

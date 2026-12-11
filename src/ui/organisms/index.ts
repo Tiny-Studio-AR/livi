@@ -1,6 +1,5 @@
 export { FileList } from './FileList'
-export { ImagePanel } from './ImagePanel'
 export { ActionPanel } from './ActionPanel'
-export { PdfPanel } from './PdfPanel'
+export { GoalPanel } from './GoalPanel'
 export { PageGrid } from './PageGrid'
-export { TextPanel } from './TextPanel'
+export { PagePreview } from './PagePreview'

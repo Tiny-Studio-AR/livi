@@ -1,8 +1,9 @@
-import type { CSSProperties, HTMLAttributes, Ref } from 'react'
-import { RotateCw, Trash2, Undo2 } from 'lucide-react'
+import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
+import { Maximize2, RotateCw, Trash2, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
-import { IconButton, Spinner, Tooltip } from '@/ui/atoms'
+import { IconButton, Tooltip } from '@/ui/atoms'
+import { PageSheet } from './PageSheet'
 
 type PageTileProps = {
   number: number
@@ -16,6 +17,9 @@ type PageTileProps = {
   handle?: HTMLAttributes<HTMLDivElement>
   tileRef?: Ref<HTMLLIElement>
   style?: CSSProperties
+  /** La miniatura entró a la vista y todavía no tiene imagen. */
+  onVisible?: () => void
+  onView: () => void
   onTurn: () => void
   onToggle: () => void
 }
@@ -30,57 +34,58 @@ export const PageTile = ({
   handle,
   tileRef,
   style,
+  onVisible,
+  onView,
   onTurn,
   onToggle,
 }: PageTileProps) => {
   const t = useT()
-  const sideways = rotate % 180 !== 0
-  // Lo que ocupa la página ya girada, para que entre en el cuadro sin cortarse.
-  const shown = sideways ? 1 / ratio : ratio
-  const box = shown >= 1 ? { width: '100%' } : { height: '100%' }
-  // Girada, el ancho de la imagen pasa a ser el alto del cuadro.
-  const inner = { width: sideways ? `${100 / shown}%` : '100%' }
+  const frame = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const node = frame.current
+    if (thumb || !onVisible || !node) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) onVisible()
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [thumb, onVisible])
 
   return (
     <li ref={tileRef} style={style} className={cn('list-none', dragging && 'z-10')}>
       <div
+        ref={frame}
         {...handle}
-        aria-label={t('pages.page', number)}
+        aria-label={[
+          t('pages.page', number),
+          removed ? t('pages.removed').toLowerCase() : rotate ? t('pages.turned') : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        onClick={onView}
         className={cn(
           'flex aspect-square cursor-grab items-center justify-center rounded-control bg-subtle p-2 outline-none focus-visible:ring-2 focus-visible:ring-brand active:cursor-grabbing',
           dragging && 'shadow-float',
         )}
       >
-        <div
-          className={cn(
-            'flex items-center justify-center transition-opacity duration-150',
-            removed && 'opacity-30',
-          )}
-          style={{ ...box, aspectRatio: shown }}
-        >
-          {thumb ? (
-            <img
-              src={thumb}
-              alt=""
-              draggable={false}
-              className="block max-w-none shrink-0 bg-white shadow-raised transition-transform duration-200 ease-out"
-              style={{ ...inner, transform: `rotate(${rotate}deg)` }}
-            />
-          ) : (
-            <Spinner />
-          )}
-        </div>
+        <PageSheet src={thumb} ratio={ratio} rotate={rotate} fit="square" dimmed={removed} />
       </div>
       <div className="mt-1.5 flex h-8 items-center justify-between pl-1">
         <span
           className={cn(
-            'text-[12px] tabular-nums',
-            removed ? 'text-text-muted line-through' : 'text-text-soft',
+            'min-w-0 truncate text-[12px] tabular-nums',
+            removed ? 'text-text-muted' : 'text-text-soft',
           )}
         >
-          {number}
+          {removed ? `${number} · ${t('pages.removed')}` : number}
         </span>
         <span className="flex">
+          <Tooltip content={t('pages.view')}>
+            <IconButton label={t('pages.view')} onClick={onView}>
+              <Maximize2 />
+            </IconButton>
+          </Tooltip>
           {!removed && (
             <Tooltip content={t('pages.turn')}>
               <IconButton label={t('pages.turn')} onClick={onTurn}>

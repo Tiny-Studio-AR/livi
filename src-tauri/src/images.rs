@@ -84,7 +84,48 @@ pub fn decode(input: &[u8]) -> Result<Decoded, JobError> {
 
 /// JPG sin transparencia (lo transparente queda blanco).
 pub fn to_jpeg(image: &DynamicImage, quality: u8) -> Result<Vec<u8>, JobError> {
-    encode(image, Format::Jpg, quality)
+    encode(image, Format::Jpg, quality, None)
+}
+
+/// El perfil de color se conserva si es RGB y la imagen es a color: una foto de
+/// celular en P3 sale con los mismos tonos. Uno de imprenta (CMYK) ya no le
+/// corresponde a lo que se guarda.
+fn rgb_profile<'a>(icc: &'a [u8], image: &DynamicImage) -> Option<&'a [u8]> {
+    (image.color().has_color() && icc.get(16..20) == Some(&b"RGB "[..])).then_some(icc)
+}
+
+/// Agrega el perfil de color a un WebP. El formato simple no tiene dónde llevarlo:
+/// pasa al extendido (VP8X), con el perfil adelante de la imagen.
+fn webp_with_icc(webp: &[u8], icc: &[u8], width: u32, height: u32) -> Vec<u8> {
+    const ICC_FLAG: u8 = 0x20;
+    if webp.len() < 20 || &webp[..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
+        return webp.to_vec();
+    }
+    let mut out = Vec::with_capacity(webp.len() + icc.len() + 27);
+    out.extend_from_slice(&webp[..12]);
+    let image = if &webp[12..16] == b"VP8X" && webp.len() >= 30 {
+        out.extend_from_slice(&webp[12..30]);
+        out[20] |= ICC_FLAG;
+        &webp[30..]
+    } else {
+        out.extend_from_slice(b"VP8X");
+        out.extend_from_slice(&10u32.to_le_bytes());
+        out.extend_from_slice(&[ICC_FLAG, 0, 0, 0]);
+        out.extend_from_slice(&(width.max(1) - 1).to_le_bytes()[..3]);
+        out.extend_from_slice(&(height.max(1) - 1).to_le_bytes()[..3]);
+        &webp[12..]
+    };
+    out.extend_from_slice(b"ICCP");
+    out.extend_from_slice(&(icc.len() as u32).to_le_bytes());
+    out.extend_from_slice(icc);
+    // Los bloques van de a pares de bytes.
+    if icc.len() % 2 == 1 {
+        out.push(0);
+    }
+    out.extend_from_slice(image);
+    let size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&size.to_le_bytes());
+    out
 }
 
 pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError> {
@@ -96,6 +137,7 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
     let source = Format::from_image_format(detected);
     let mut decoder = reader.into_decoder().map_err(|_| JobError::Unsupported)?;
     let orientation = decoder.orientation().map_err(|_| JobError::Decode)?;
+    let icc = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| JobError::Decode)?;
     image.apply_orientation(orientation);
 
@@ -108,7 +150,8 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
     };
 
     let format = options.format.or(source).unwrap_or(Format::Png);
-    let bytes = encode(&image, format, options.quality.clamp(1, 100))?;
+    let profile = icc.as_deref().and_then(|icc| rgb_profile(icc, &image));
+    let bytes = encode(&image, format, options.quality.clamp(1, 100), profile)?;
     Ok(Encoded {
         bytes,
         format,
@@ -116,18 +159,30 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
     })
 }
 
-fn encode(image: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, JobError> {
+/// `icc` es el perfil de color a conservar. AVIF todavía no lo lleva.
+fn encode(
+    image: &DynamicImage,
+    format: Format,
+    quality: u8,
+    icc: Option<&[u8]>,
+) -> Result<Vec<u8>, JobError> {
     let mut out = Vec::new();
     match format {
         Format::Jpg => {
             let rgb = flatten(image);
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
-                .encode_image(&rgb)
-                .map_err(|_| JobError::Encode)?;
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+            if let Some(icc) = icc {
+                let _ = encoder.set_icc_profile(icc.to_vec());
+            }
+            encoder.encode_image(&rgb).map_err(|_| JobError::Encode)?;
         }
         Format::Png => {
+            let mut encoder = image::codecs::png::PngEncoder::new(&mut out);
+            if let Some(icc) = icc {
+                let _ = encoder.set_icc_profile(icc.to_vec());
+            }
             image
-                .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+                .write_with_encoder(encoder)
                 .map_err(|_| JobError::Encode)?;
             out = oxipng::optimize_from_memory(&out, &oxipng::Options::from_preset(2))
                 .map_err(|_| JobError::Encode)?;
@@ -137,7 +192,10 @@ fn encode(image: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, 
             let encoded = webp::Encoder::from_rgba(&rgba, rgba.width(), rgba.height())
                 .encode_simple(false, quality as f32)
                 .map_err(|_| JobError::Encode)?;
-            out = encoded.to_vec();
+            out = match icc {
+                Some(icc) => webp_with_icc(&encoded, icc, rgba.width(), rgba.height()),
+                None => encoded.to_vec(),
+            };
         }
         Format::Avif => {
             let rgba = image.to_rgba8();
@@ -243,6 +301,60 @@ mod tests {
             .get_pixel(4, 4)
             .0;
         assert!(pixel.iter().all(|&c| c > 240), "{pixel:?}");
+    }
+
+    /// Un perfil de mentira: lo que importa es que diga de qué espacio de color es.
+    fn profile(space: &[u8; 4]) -> Vec<u8> {
+        let mut icc = vec![7u8; 131];
+        icc[16..20].copy_from_slice(space);
+        icc
+    }
+
+    fn photo_with_profile(icc: &[u8]) -> Vec<u8> {
+        let image = RgbImage::from_fn(32, 24, |x, y| Rgb([x as u8 * 8, y as u8 * 10, 90]));
+        let mut out = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90);
+        encoder.set_icc_profile(icc.to_vec()).unwrap();
+        encoder.encode_image(&image).unwrap();
+        out
+    }
+
+    fn profile_of(bytes: &[u8]) -> Option<Vec<u8>> {
+        ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .unwrap()
+            .into_decoder()
+            .unwrap()
+            .icc_profile()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_photo_keeps_its_color_profile() {
+        let icc = profile(b"RGB ");
+        let source = photo_with_profile(&icc);
+        for format in [Format::Jpg, Format::Png, Format::Webp] {
+            let options = ImageOptions {
+                format: Some(format),
+                quality: 80,
+                max_side: None,
+            };
+            let out = process(&source, &options).unwrap();
+            assert_eq!(profile_of(&out.bytes), Some(icc.clone()), "{format:?}");
+            assert_eq!(dimensions(&out.bytes), (32, 24), "{format:?}");
+        }
+    }
+
+    #[test]
+    fn a_print_profile_is_left_out() {
+        let source = photo_with_profile(&profile(b"CMYK"));
+        let options = ImageOptions {
+            format: Some(Format::Jpg),
+            quality: 80,
+            max_side: None,
+        };
+        let out = process(&source, &options).unwrap();
+        assert_eq!(profile_of(&out.bytes), None);
     }
 
     #[test]

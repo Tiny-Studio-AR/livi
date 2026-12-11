@@ -24,16 +24,18 @@ pub fn run() {
         .manage(launch::LaunchFiles::new(launch::Launch::from_args(
             &args, &cwd,
         )))
+        .manage(jobs::Cancelled::default())
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
             jobs::process_images,
             jobs::process_pdfs,
-            jobs::merge_pdfs,
-            jobs::images_to_pdf,
+            jobs::join_files,
             jobs::edit_pdf,
             jobs::to_markdown,
+            jobs::cancel_job,
             preview::pdf_pages,
             preview::pdf_thumbnail,
+            preview::pdf_thumbnails,
             launch::launch_files,
             store::distribution,
         ])

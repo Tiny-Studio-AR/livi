@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { inspectFiles, type FileKind } from '@/lib/ipc'
-import { onJobProgress, type FileEntry, type JobStart } from '@/lib/jobs'
+import type { Step } from '@/lib/goalSteps'
+import { inspectFiles } from '@/lib/ipc'
+import { arrayMove } from '@dnd-kit/sortable'
+import { cancelJob, onJobProgress, type FileEntry } from '@/lib/jobs'
 import { summarize } from '@/lib/results'
-
-/** Una tarea sobre todos los archivos de un tipo. */
-export type Step = [kind: FileKind, start: JobStart]
 
 const blank = { status: undefined, outputPath: null, bytesAfter: null, error: null }
 
@@ -12,7 +11,9 @@ export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [skipped, setSkipped] = useState(0)
   const [running, setRunning] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
   const jobId = useRef(0)
+  const stopped = useRef(false)
 
   useEffect(() => {
     const off = onJobProgress((progress) => {
@@ -53,10 +54,23 @@ export const useFileQueue = () => {
   const clear = useCallback(() => {
     setFiles([])
     setSkipped(0)
+    setCancelled(false)
+  }, [])
+
+  /** Pone un archivo en el lugar de otro. Los resultados dejan de valer: el orden cambió. */
+  const move = useCallback((from: string, to: string) => {
+    setCancelled(false)
+    setFiles((current) => {
+      const source = current.findIndex((file) => file.path === from)
+      const target = current.findIndex((file) => file.path === to)
+      if (source < 0 || target < 0) return current
+      return arrayMove(current, source, target).map((file) => ({ ...file, ...blank }))
+    })
   }, [])
 
   /** Olvida los resultados: se llama cuando cambia lo que se quiere hacer. */
   const forget = useCallback(() => {
+    setCancelled(false)
     setFiles((current) =>
       current.some((file) => file.status)
         ? current.map((file) => ({ ...file, ...blank }))
@@ -64,14 +78,14 @@ export const useFileQueue = () => {
     )
   }, [])
 
-  /** Corre las tareas una atrás de la otra, cada una sobre los archivos de su tipo
+  /** Corre las tareas una atrás de la otra, cada una sobre los archivos de sus tipos
    * y en el orden de la lista. El resumen las cuenta a todas juntas. */
   const run = useCallback(
     async (...steps: Step[]) => {
       const plan = steps
-        .map(([kind, start]) => ({
+        .map(([kinds, start]) => ({
           start,
-          paths: files.filter((file) => file.kind === kind).map((file) => file.path),
+          paths: files.filter((file) => kinds.includes(file.kind)).map((file) => file.path),
         }))
         .filter((step) => step.paths.length)
       if (!plan.length) return
@@ -83,18 +97,36 @@ export const useFileQueue = () => {
           status: targets.has(file.path) ? ('waiting' as const) : undefined,
         })),
       )
+      stopped.current = false
+      setCancelled(false)
       setRunning(true)
       try {
         for (const step of plan) {
+          if (stopped.current) break
           jobId.current += 1
           await step.start(jobId.current, step.paths)
         }
       } finally {
         setRunning(false)
+        if (stopped.current) {
+          // Lo que no llegó a terminar vuelve a quedar sin resultado.
+          setFiles((current) =>
+            current.map((file) =>
+              file.status === 'waiting' || file.status === 'working' ? { ...file, ...blank } : file,
+            ),
+          )
+        }
       }
     },
     [files],
   )
+
+  /** Termina lo que cada hilo tiene entre manos y no empieza nada más. */
+  const cancel = useCallback(() => {
+    stopped.current = true
+    setCancelled(true)
+    cancelJob(jobId.current).catch(() => undefined)
+  }, [])
 
   const { done, total, failed, saved, firstOutput } = summarize(files)
 
@@ -102,6 +134,7 @@ export const useFileQueue = () => {
     files,
     skipped,
     running,
+    cancelled: cancelled && !running,
     progress: { done, total },
     saved,
     failed,
@@ -110,6 +143,8 @@ export const useFileQueue = () => {
     add,
     remove,
     clear,
+    move,
+    cancel,
     forget,
     run,
   }

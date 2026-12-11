@@ -127,9 +127,32 @@ pub fn images_to_pdf(inputs: &[Vec<u8>]) -> Result<Vec<u8>, JobError> {
     let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
     document.trailer.set("Root", catalog);
     document.compress();
-    let mut out = Vec::new();
-    document.save_to(&mut out).map_err(|_| JobError::Encode)?;
-    Ok(out)
+    crate::pdf::write(&mut document)
+}
+
+fn is_pdf(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    head.windows(5).any(|window| window == b"%PDF-")
+}
+
+/// Junta PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página.
+pub fn join(inputs: &[Vec<u8>]) -> Result<Vec<u8>, JobError> {
+    if inputs.iter().all(|input| is_pdf(input)) {
+        return crate::pdf::merge(inputs);
+    }
+    if !inputs.iter().any(|input| is_pdf(input)) {
+        return images_to_pdf(inputs);
+    }
+    // Las imágenes seguidas van juntas a un PDF; después se une todo.
+    let mut parts = Vec::new();
+    for group in inputs.chunk_by(|a, b| is_pdf(a) == is_pdf(b)) {
+        if is_pdf(&group[0]) {
+            parts.extend(group.iter().cloned());
+        } else {
+            parts.push(images_to_pdf(group)?);
+        }
+    }
+    crate::pdf::merge(&parts)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -285,9 +308,7 @@ pub fn compress_pdf(bytes: &[u8], level: PdfLevel) -> Result<Vec<u8>, JobError> 
     }
     document.prune_objects();
     document.compress();
-    let mut out = Vec::new();
-    document.save_to(&mut out).map_err(|_| JobError::Encode)?;
-    Ok(out)
+    crate::pdf::write(&mut document)
 }
 
 #[cfg(test)]
@@ -422,5 +443,22 @@ mod tests {
             compress_pdf(b"hola", PdfLevel::Balanced),
             Err(JobError::Decode)
         ));
+    }
+
+    #[test]
+    fn joins_pdfs_and_images_in_order() {
+        let pdf = crate::pdf::tests::sample(2);
+        let photo = photo_bytes(40, 30, image::ImageFormat::Jpeg);
+        let out = join(&[photo.clone(), pdf, photo]).unwrap();
+        let document = Document::load_mem(&out).unwrap();
+        // Las fotos van primera y última: son las páginas sin texto.
+        let texts: Vec<String> = (1..=4)
+            .map(|n| {
+                let text = document.extract_text(&[n]).unwrap_or_default();
+                text.trim().to_owned()
+            })
+            .collect();
+        assert_eq!(document.get_pages().len(), 4);
+        assert_eq!(texts, ["", "1", "2", ""]);
     }
 }
