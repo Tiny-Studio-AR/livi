@@ -28,3 +28,28 @@
 - Removed pages leave the PDF for good, even when bookmarks pointed to them.
 - Open JFIF, BMP, GIF and TIFF images too. Formats Livi cannot write come out
   as PNG.
+- Drop a folder and Livi takes the PDFs, images and text files inside it.
+- Drag the rows to change the order of the list, which is the order PDFs are
+  merged in. Long names keep their extension in view.
+- Cancel a job while it runs. Files already saved stay; nothing is left half
+  written.
+- Open any page of a PDF in large, move between pages with the arrow keys, and
+  undo the changes you made before saving.
+- PDFs are saved in a more compact form, so merged, split and edited files
+  weigh less.
+- Compressed JPG, PNG and WebP images keep their color profile.
+- Splitting a long PDF is faster, and each page carries only what it uses.
+- Thumbnails of a long PDF load as you scroll, sharp on high resolution screens.
+- Photos in print colors (CMYK) inside a PDF keep their colors when compressed.
+- The summary at the bottom counts the whole batch and says what failed.
+- The screen is organized by what you want to do: compress, join into a PDF,
+  change format, resize or work on pages. Livi handles each kind of file in
+  the list, so images and PDFs are compressed with one button.
+- Join PDFs and images into one PDF in a single step.
+- Compressing never saves a file heavier than the original: a screenshot that
+  would grow as a JPG stays in its own format.
+- When a job ends, the result shows next to the button, which now opens the
+  folder. Each row says what the new file is called.
+- Page changes stay while you try another option, and all pages can be
+  rotated at once.
+- Errors show in full under the file name and say what to do next.

@@ -18,17 +18,18 @@ the original with `-livi` in its name. The original is never touched.
 **Images**
 
 - **Compress** with presets for WhatsApp, email and the web, or just make the
-  file lighter and keep everything else.
-- **Convert** between JPG, PNG, WebP and AVIF, or put them all in one PDF.
+  file lighter and keep everything else. Nothing heavier than the original is
+  ever saved.
+- **Convert** between JPG, PNG, WebP and AVIF.
 - **Resize** many at once by their longest side.
 - Opens JPG, PNG, WebP, JFIF, BMP, GIF and TIFF.
 
 **PDF**
 
-- **Pages.** See the pages, drag to reorder them, turn or remove single pages
-  and save a new PDF.
-- **Merge** in the order of the list, **split** into one file per page, or
-  **rotate** every page.
+- **Pages.** See the pages, drag to reorder them, rotate one or all of them,
+  remove single pages and save a new PDF.
+- **Join** PDFs and images into one PDF, in the order of the list, or
+  **split** a PDF into one file per page.
 - **Compress** by recompressing the photos inside. Text stays sharp.
 - **Convert** each page to JPG or PNG, or the text to Markdown.
 
@@ -51,7 +52,8 @@ the original with `-livi` in its name. The original is never touched.
 
 Livi works offline. It has no accounts, analytics or telemetry, and your files
 never leave your computer. The only connection it makes is the GitHub version
-checking for updates. See [SECURITY.md](SECURITY.md).
+checking for updates. See the [privacy policy](PRIVACY.md) and
+[SECURITY.md](SECURITY.md).
 
 ## Install
 

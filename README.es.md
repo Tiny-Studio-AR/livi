@@ -18,17 +18,17 @@ al lado del original con `-livi` en el nombre. El original no se toca nunca.
 **Imágenes**
 
 - **Comprimir** con preajustes para WhatsApp, mail y la web, o solo bajarles el
-  peso sin cambiar nada más.
-- **Convertir** entre JPG, PNG, WebP y AVIF, o juntarlas todas en un PDF.
+  peso sin cambiar nada más. Nunca se guarda algo más pesado que el original.
+- **Convertir** entre JPG, PNG, WebP y AVIF.
 - **Cambiar el tamaño** de muchas a la vez según su lado mayor.
 - Abre JPG, PNG, WebP, JFIF, BMP, GIF y TIFF.
 
 **PDF**
 
-- **Páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar o sacar
-  páginas sueltas y guardar un PDF nuevo.
-- **Unir** en el orden de la lista, **separar** en un archivo por página o
-  **rotar** todas las páginas.
+- **Páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una o
+  todas, sacar páginas sueltas y guardar un PDF nuevo.
+- **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista, o
+  **separar** un PDF en un archivo por página.
 - **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.
 - **Convertir** cada página a JPG o PNG, o el texto a Markdown.
 
@@ -52,7 +52,8 @@ al lado del original con `-livi` en el nombre. El original no se toca nunca.
 
 Livi funciona sin internet. No tiene cuentas, analíticas ni telemetría, y tus
 archivos no salen de tu compu. La única conexión que hace es la de la versión de
-GitHub para buscar actualizaciones. Ver [SECURITY.md](SECURITY.md).
+GitHub para buscar actualizaciones. Ver la
+[política de privacidad](PRIVACY.es.md) y [SECURITY.md](SECURITY.md).
 
 ## Instalar
 
