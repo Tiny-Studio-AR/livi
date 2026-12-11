@@ -11,8 +11,9 @@
   (`-compressed`, `-joined`, `-pages`). Originals are never overwritten.
 - Open PDF, images and text from File Explorer with Open with → Livi.
 - Compress with Livi in the File Explorer right-click menu, for images and PDFs.
-- One screen in two columns: drop or browse on the left, the queue and its
-  options on the right.
+- One screen: the files on the left and, on the right, a column in two steps.
+  What do you want to do, then how, with a line under each option saying what
+  it does, and the button at the bottom.
 - Merge PDFs in the order of the list, split them into one file per page, or
   rotate every page.
 - See the pages of a PDF, drag to reorder them, turn or remove single pages and
@@ -75,3 +76,7 @@
   saved little.
 - The installer from GitHub adds Open with and Compress with Livi to File
   Explorer too.
+- A welcome the first time, with the language, the theme and how Livi is used
+  in three steps. The empty list shows the same three steps.
+- Settings: language, theme, save new files next to the original or always in
+  one folder, and go back to the default options.

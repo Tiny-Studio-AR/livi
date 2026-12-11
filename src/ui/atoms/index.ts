@@ -1,4 +1,5 @@
 export { Button } from './Button'
+export { ChoiceList } from './ChoiceList'
 export { IconButton } from './IconButton'
 export { ProgressBar } from './ProgressBar'
 export { Segmented } from './Segmented'

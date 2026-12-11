@@ -14,11 +14,13 @@ anyone else.
 ## Your files
 
 Every file is read and processed on your computer. Results are saved as new
-files next to the original. Livi does not upload, copy or keep them anywhere
-else, and it does not keep a history of what you opened.
+files next to the original, or in the folder you choose in Settings. Livi does
+not upload, copy or keep them anywhere else, and it does not keep a history of
+what you opened.
 
-The only thing it remembers is what you chose last time (for example, "For
-WhatsApp"), and that stays on your computer. If you paste files with Ctrl+V, it
+The only things it remembers are what you chose last time (for example, "For
+WhatsApp") and your settings (language, theme and that folder), and they stay
+on your computer. If you paste files with Ctrl+V, it
 reads only the list of copied files from the clipboard.
 
 ## Connections Livi makes

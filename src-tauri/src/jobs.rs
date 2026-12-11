@@ -136,6 +136,22 @@ pub fn candidate(input: &Path, suffix: &str, extension: &str, attempt: u32) -> P
     input.with_file_name(name)
 }
 
+/// Dónde va lo nuevo: al lado del original o, si se eligió una carpeta para todo,
+/// ahí adentro. Devuelve la ruta que haría de original en ese lugar.
+fn place(input: &Path, dest: Option<&Path>) -> PathBuf {
+    match (dest, input.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
+        _ => input.to_path_buf(),
+    }
+}
+
+/// La carpeta elegida en los ajustes; vacía vale por ninguna.
+fn dest_of(raw: &Option<String>) -> Option<&Path> {
+    raw.as_deref()
+        .filter(|folder| !folder.trim().is_empty())
+        .map(Path::new)
+}
+
 /// Un nombre escrito por la persona, sin lo que Windows no acepta en un archivo.
 fn stem_of(raw: &str) -> Option<String> {
     let clean: String = raw
@@ -222,6 +238,7 @@ fn image_one(
     options: &ImageOptions,
     lighter: bool,
     suffix: &str,
+    dest: Option<&Path>,
 ) -> Result<Option<Saved>, JobError> {
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     let mut out = images::process(&input, options)?;
@@ -236,7 +253,8 @@ fn image_one(
     if (lighter || out.same_shape) && out.bytes.len() >= input.len() {
         return Ok(None);
     }
-    let target = save_beside(Path::new(path), suffix, out.format.extension(), &out.bytes)?;
+    let beside = place(Path::new(path), dest);
+    let target = save_beside(&beside, suffix, out.format.extension(), &out.bytes)?;
     Ok(Some(Saved {
         path: target,
         bytes: Some(out.bytes.len() as u64),
@@ -331,9 +349,10 @@ fn pdf_one(
     path: &str,
     operation: PdfOperation,
     suffix: &str,
+    dest: Option<&Path>,
     stop: Stop,
 ) -> Result<Option<Saved>, JobError> {
-    let input_path = Path::new(path);
+    let input_path = &place(Path::new(path), dest);
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     match operation {
         PdfOperation::Rotate { turn } => {
@@ -387,6 +406,7 @@ fn combine_all(
     combine: Combine,
     suffix: &str,
     name: Option<&str>,
+    dest: Option<&Path>,
     stop: Stop,
 ) -> Result<PathBuf, JobError> {
     let inputs = paths
@@ -397,7 +417,7 @@ fn combine_all(
     if stop() {
         return Err(JobError::Cancelled);
     }
-    let first = Path::new(paths.first().ok_or(JobError::Read)?);
+    let first = &place(Path::new(paths.first().ok_or(JobError::Read)?), dest);
     match name.and_then(stem_of) {
         Some(stem) => save_new(
             |attempt| {
@@ -442,11 +462,12 @@ pub async fn process_images(
     options: ImageOptions,
     lighter: bool,
     suffix: String,
+    dest: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
         run_each(&app, job_id, &paths, |path, _| {
-            image_one(path, &options, lighter, &suffix)
+            image_one(path, &options, lighter, &suffix, dest_of(&dest))
         });
     })
     .await
@@ -467,11 +488,13 @@ pub async fn edit_pdf(
     pages: Vec<PageEdit>,
     total: usize,
     suffix: String,
+    dest: Option<String>,
 ) -> Result<EditedPdf, JobError> {
     tauri::async_runtime::spawn_blocking(move || {
         let input = fs::read(&path).map_err(|_| JobError::Read)?;
         let out = guarded(|| pdf::edit(&input, &pages, total))?;
-        let target = save_beside(Path::new(&path), &suffix_of(&suffix), "pdf", &out)?;
+        let beside = place(Path::new(&path), dest_of(&dest));
+        let target = save_beside(&beside, &suffix_of(&suffix), "pdf", &out)?;
         Ok(EditedPdf {
             path: target.to_string_lossy().into_owned(),
             bytes: out.len() as u64,
@@ -482,8 +505,8 @@ pub async fn edit_pdf(
 }
 
 /// PDF o texto a Markdown, al lado del original. Un `.md` ya está en Markdown.
-fn markdown_one(path: &str, suffix: &str) -> Result<Option<Saved>, JobError> {
-    let input_path = Path::new(path);
+fn markdown_one(path: &str, suffix: &str, dest: Option<&Path>) -> Result<Option<Saved>, JobError> {
+    let input_path = &place(Path::new(path), dest);
     let extension = input_path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -510,10 +533,13 @@ pub async fn to_markdown(
     job_id: u32,
     paths: Vec<String>,
     suffix: String,
+    dest: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
-        run_each(&app, job_id, &paths, |path, _| markdown_one(path, &suffix));
+        run_each(&app, job_id, &paths, |path, _| {
+            markdown_one(path, &suffix, dest_of(&dest))
+        });
     })
     .await
     .map_err(|error| error.to_string())
@@ -526,11 +552,12 @@ pub async fn process_pdfs(
     paths: Vec<String>,
     operation: PdfOperation,
     suffix: String,
+    dest: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let suffix = suffix_of(&suffix);
         run_each(&app, job_id, &paths, |path, stop| {
-            pdf_one(path, operation, &suffix, stop)
+            pdf_one(path, operation, &suffix, dest_of(&dest), stop)
         });
     })
     .await
@@ -545,8 +572,10 @@ pub async fn join_files(
     paths: Vec<String>,
     suffix: String,
     name: Option<String>,
+    dest: Option<String>,
 ) -> Result<(), String> {
-    combine_job(app, job_id, paths, convert::join, suffix_of(&suffix), name).await
+    let suffix = suffix_of(&suffix);
+    combine_job(app, job_id, paths, convert::join, suffix, name, dest).await
 }
 
 /// Cada archivo recibe el mismo resultado: el PDF que salió de juntarlos.
@@ -557,6 +586,7 @@ async fn combine_job(
     combine: Combine,
     suffix: String,
     name: Option<String>,
+    dest: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         for path in &paths {
@@ -564,9 +594,14 @@ async fn combine_job(
         }
         let cancelled = app.state::<Cancelled>();
         let result = guarded(|| {
-            combine_all(&paths, combine, &suffix, name.as_deref(), &|| {
-                cancelled.is(job_id)
-            })
+            combine_all(
+                &paths,
+                combine,
+                &suffix,
+                name.as_deref(),
+                dest_of(&dest),
+                &|| cancelled.is(job_id),
+            )
         });
         if result
             .as_ref()
@@ -613,13 +648,31 @@ mod tests {
         fs::write(&first, b"uno").unwrap();
         let paths = [first.to_string_lossy().into_owned()];
         let combine: Combine = |inputs| Ok(inputs.concat());
-        let join = |name| combine_all(&paths, combine, "unido", name, &|| false).unwrap();
+        let join = |name| combine_all(&paths, combine, "unido", name, None, &|| false).unwrap();
 
         assert_eq!(join(Some("Contrato")), folder.join("Contrato.pdf"));
         assert_eq!(join(Some("Contrato")), folder.join("Contrato-2.pdf"));
         assert_eq!(join(Some(" / ")), folder.join("escaneo-unido.pdf"));
         assert_eq!(join(None), folder.join("escaneo-unido-2.pdf"));
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_folder_takes_the_new_files_and_the_original_stays() {
+        let root = std::env::temp_dir().join(format!("livi-destino-{}", std::process::id()));
+        let (from, to) = (root.join("origen"), root.join("salida"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        let note = from.join("notas.txt");
+        fs::write(&note, "Lista\n- uno\n- dos\n").unwrap();
+
+        let saved = markdown_one(&note.to_string_lossy(), "convertido", Some(&to))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.path, to.join("notas-convertido.md"));
+        assert_eq!(fs::read_dir(&from).unwrap().count(), 1);
+        assert_eq!(place(&note, None), note);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -687,11 +740,11 @@ mod tests {
 
         let written = AtomicUsize::new(0);
         let stop = || written.fetch_add(1, Ordering::Relaxed) >= 2;
-        let result = pdf_one(&path, PdfOperation::Split, "separado", &stop);
+        let result = pdf_one(&path, PdfOperation::Split, "separado", None, &stop);
         assert!(matches!(result, Err(JobError::Cancelled)));
         assert!(!dir.join("informe-separado").exists());
 
-        let saved = pdf_one(&path, PdfOperation::Split, "separado", &|| false)
+        let saved = pdf_one(&path, PdfOperation::Split, "separado", None, &|| false)
             .unwrap()
             .unwrap();
         assert_eq!(fs::read_dir(saved.path).unwrap().count(), 4);
@@ -717,12 +770,12 @@ mod tests {
             max_side: Some(1600),
         };
 
-        if let Some(saved) = image_one(&path, &options, true, "comprimido").unwrap() {
+        if let Some(saved) = image_one(&path, &options, true, "comprimido", None).unwrap() {
             assert!(saved.bytes.unwrap() < weight);
             assert_eq!(saved.path.extension().unwrap(), "png");
         }
         // Convertir es otra cosa: el formato pedido se respeta aunque pese más.
-        let converted = image_one(&path, &options, false, "convertido")
+        let converted = image_one(&path, &options, false, "convertido", None)
             .unwrap()
             .unwrap();
         assert_eq!(converted.path.extension().unwrap(), "jpg");

@@ -13,11 +13,12 @@ Studio ni a nadie tus archivos, sus nombres, su contenido ni datos de uso.
 ## Tus archivos
 
 Cada archivo se lee y se procesa en tu compu. El resultado se guarda como un
-archivo nuevo al lado del original. Livi no los sube, no los copia a otro lado
-y no guarda un historial de lo que abriste.
+archivo nuevo al lado del original, o en la carpeta que elijas en
+Configuración. Livi no los sube, no los copia a otro lado y no guarda un
+historial de lo que abriste.
 
-Lo único que recuerda es lo último que elegiste (por ejemplo, "Para WhatsApp"),
-y queda en tu compu. Si pegás archivos con Ctrl+V, lee del portapapeles nada
+Lo único que recuerda es lo último que elegiste (por ejemplo, "Para WhatsApp")
+y tu configuración (idioma, tema y esa carpeta), y queda en tu compu. Si pegás archivos con Ctrl+V, lee del portapapeles nada
 más que la lista de archivos copiados.
 
 ## Conexiones que hace Livi

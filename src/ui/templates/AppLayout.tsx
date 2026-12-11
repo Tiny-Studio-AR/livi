@@ -11,6 +11,7 @@ type AppLayoutProps = {
   header: ReactNode
   /** Un aviso sobre la lista, entre el encabezado y los archivos. */
   notice?: ReactNode
+  /** Columna derecha: qué hacer con los archivos y el botón que lo hace. */
   panel?: ReactNode
   footer: ReactNode
   /** Hay archivos arrastrándose sobre la ventana. */
@@ -54,10 +55,14 @@ export const AppLayout = ({
         {notice}
         {/* La cola es un contenedor: sus filas se acomodan a su ancho, no al de la ventana. */}
         <main className="@container min-h-0 flex-1 overflow-y-auto">{children}</main>
-        {panel}
       </section>
+      {panel && (
+        <aside className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-sidebar min-[1100px]:w-[25rem] min-[1500px]:w-[28rem]">
+          {panel}
+        </aside>
+      )}
     </div>
-    <footer className="flex h-10 shrink-0 items-center justify-between gap-3 border-t border-line px-5">
+    <footer className="flex h-12 shrink-0 items-center justify-between gap-3 border-t border-line px-5">
       {footer}
     </footer>
   </div>

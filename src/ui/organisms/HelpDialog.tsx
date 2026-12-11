@@ -1,7 +1,7 @@
 import { Dialog } from 'radix-ui'
-import { X } from 'lucide-react'
+import { CircleHelp, X } from 'lucide-react'
 import { useT, type MessageKey } from '@/lib/i18n'
-import { IconButton } from '@/ui/atoms'
+import { Button, IconButton } from '@/ui/atoms'
 
 const steps: MessageKey[] = ['help.step.add', 'help.step.goal', 'help.step.save', 'help.step.local']
 
@@ -44,17 +44,18 @@ export const HelpDialog = () => {
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
-        <button
-          type="button"
-          className="w-fit shrink-0 rounded-[4px] text-[13px] whitespace-nowrap text-text-muted hover:text-text"
-        >
+        <Button variant="ghost" icon={<CircleHelp className="size-4" />}>
           {t('help.open')}
-        </button>
+        </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[4px]" />
         <Dialog.Content
           aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            ;(event.currentTarget as HTMLElement | null)?.focus()
+          }}
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-line bg-canvas shadow-float outline-none"
         >
           <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line pr-2 pl-5">

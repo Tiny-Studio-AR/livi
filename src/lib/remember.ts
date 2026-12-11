@@ -1,20 +1,34 @@
 import { restore, type Settings } from './goals.ts'
+import { restorePrefs, type Prefs } from './prefs.ts'
 
-const KEY = 'livi.settings'
+const SETTINGS = 'livi.settings'
+const PREFS = 'livi.prefs'
 
-/** Lo elegido la última vez. Queda en esta compu, como todo lo demás. */
-export const loadSettings = (): Settings => {
+// Todo queda en esta compu, como lo demás. Sin lugar para guardar, la próxima
+// vez Livi arranca con lo de siempre.
+
+const read = (key: string): unknown => {
   try {
-    return restore(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
   } catch {
-    return restore(null)
+    return null
   }
 }
 
-export const saveSettings = (settings: Settings) => {
+const write = (key: string, value: unknown) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(settings))
+    localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    // Sin lugar para guardar, la próxima vez arranca con lo de siempre.
+    // Nada que hacer: se pierde lo elegido, no el trabajo.
   }
 }
+
+/** Lo elegido la última vez en el panel. */
+export const loadSettings = (): Settings => restore(read(SETTINGS))
+
+export const saveSettings = (settings: Settings) => write(SETTINGS, settings)
+
+/** Lo elegido en Configuración. */
+export const loadPrefs = (): Prefs => restorePrefs(read(PREFS))
+
+export const savePrefs = (prefs: Prefs) => write(PREFS, prefs)

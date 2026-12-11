@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import { Button, ProgressBar, Spinner } from '@/ui/atoms'
@@ -7,8 +6,7 @@ import { Button, ProgressBar, Spinner } from '@/ui/atoms'
 export type ActionResult = { text: string; onReveal?: () => void; onContinue?: () => void }
 
 type ActionPanelProps = {
-  label: string
-  fields: ReactNode
+  /** Lo que falta saber antes de apretar el botón: dónde queda, qué cambia de formato. */
   summary: string
   runLabel: string
   running: boolean
@@ -21,11 +19,9 @@ type ActionPanelProps = {
   onCancel?: () => void
 }
 
-/** Opciones arriba, a todo el ancho; abajo, qué va a pasar y el botón.
- * Al terminar, esa línea cuenta el resultado y el botón principal lleva a la carpeta. */
+/** El cierre de la columna, siempre a la vista: qué va a pasar y el botón que lo hace.
+ * Mientras corre muestra el avance; al terminar, el resultado y cómo seguir. */
 export const ActionPanel = ({
-  label,
-  fields,
   summary,
   runLabel,
   running,
@@ -40,71 +36,59 @@ export const ActionPanel = ({
   const finished = !running && result ? result : null
 
   return (
-    <section
-      aria-label={label}
-      className="flex shrink-0 flex-col gap-4 border-t border-line bg-sidebar px-5 py-4"
-    >
-      {/* Mientras corre una tarea, las opciones quedan quietas. */}
-      <fieldset
-        disabled={running}
-        className="m-0 grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 border-0 p-0 empty:hidden"
+    <div className="flex shrink-0 flex-col gap-3 border-t border-line px-5 pt-4 pb-5">
+      {!finished && !running && (
+        <p className="m-0 text-[13px] text-pretty text-text-soft">{summary}</p>
+      )}
+      <p
+        role="status"
+        className={cn('m-0 text-[15px] font-medium text-pretty text-text', !finished && 'sr-only')}
       >
-        {fields}
-      </fieldset>
-
-      <div className="flex min-h-8 items-center justify-between gap-6">
-        <div className="min-w-0">
-          {!finished && <p className="m-0 text-[13px] text-pretty text-text-soft">{summary}</p>}
-          <p
-            role="status"
-            className={cn(
-              'm-0 text-[15px] font-medium text-pretty text-text',
-              !finished && 'sr-only',
-            )}
-          >
-            {finished?.text}
-          </p>
-        </div>
-        {running && !progress ? (
-          <span className="flex h-8 shrink-0 items-center gap-2 text-[13px] text-text-soft">
-            <Spinner />
-            {busyLabel}
-          </span>
-        ) : running && progress ? (
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="w-28">
-              <ProgressBar
-                value={progress.done}
-                max={progress.total}
-                label={t('progress.count', progress)}
-              />
-            </span>
+        {finished?.text}
+      </p>
+      {running && !progress ? (
+        <span className="flex min-h-10 items-center gap-2 text-[14px] text-text-soft">
+          <Spinner />
+          {busyLabel}
+        </span>
+      ) : running && progress ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <ProgressBar
+              value={progress.done}
+              max={progress.total}
+              label={t('progress.count', progress)}
+            />
             <span className="shrink-0 text-[13px] text-text-soft tabular-nums">
               {t('progress.count', progress)}
             </span>
-            {onCancel && <Button onClick={onCancel}>{t('action.cancel')}</Button>}
           </div>
-        ) : finished?.onReveal ? (
-          <span className="flex shrink-0 gap-2">
-            {finished.onContinue ? (
-              <Button onClick={finished.onContinue}>{t('result.continue')}</Button>
-            ) : (
-              <Button onClick={onRun} disabled={disabled}>
-                {runLabel}
-              </Button>
-            )}
-            <Button variant="primary" onClick={finished.onReveal}>
-              {t('files.reveal')}
+          {onCancel && (
+            <Button size="lg" onClick={onCancel}>
+              {t('action.cancel')}
             </Button>
-          </span>
-        ) : (
-          <span className="shrink-0">
-            <Button variant="primary" onClick={onRun} disabled={disabled}>
+          )}
+        </div>
+      ) : finished?.onReveal ? (
+        <div className="flex flex-col gap-2">
+          <Button variant="primary" size="lg" onClick={finished.onReveal}>
+            {t('files.reveal')}
+          </Button>
+          {finished.onContinue ? (
+            <Button size="lg" onClick={finished.onContinue}>
+              {t('result.continue')}
+            </Button>
+          ) : (
+            <Button size="lg" onClick={onRun} disabled={disabled}>
               {runLabel}
             </Button>
-          </span>
-        )}
-      </div>
-    </section>
+          )}
+        </div>
+      ) : (
+        <Button variant="primary" size="lg" onClick={onRun} disabled={disabled}>
+          {runLabel}
+        </Button>
+      )}
+    </div>
   )
 }

@@ -5,16 +5,33 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { FolderOpen, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
-import { canRun, goalsFor, touches, type Counts, type Goal, type Settings } from '@/lib/goals'
+import {
+  canRun,
+  defaultSettings,
+  goalsFor,
+  touches,
+  type Counts,
+  type Goal,
+  type Settings,
+} from '@/lib/goals'
 import { stepsFor } from '@/lib/goalSteps'
-import { useT } from '@/lib/i18n'
+import { useT, type Lang } from '@/lib/i18n'
 import { clipboardFiles, launchFiles, type FileKind, type Launch } from '@/lib/ipc'
+import type { Prefs } from '@/lib/prefs'
 import { loadSettings, saveSettings } from '@/lib/remember'
 import { shortcutOf } from '@/lib/shortcuts'
 import { findUpdate } from '@/lib/update'
 import { Button, IconButton, Select } from '@/ui/atoms'
-import { Credit, DropZone, EmptyQueue, Logo, OptionField, UpdateBar } from '@/ui/molecules'
-import { DiscardDialog, FileList, GoalPanel, HelpDialog, PageGrid } from '@/ui/organisms'
+import { Credit, DropZone, EmptyQueue, Logo, UpdateBar } from '@/ui/molecules'
+import {
+  DiscardDialog,
+  FileList,
+  GoalPanel,
+  HelpDialog,
+  PageGrid,
+  SettingsDialog,
+  Welcome,
+} from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
@@ -48,8 +65,19 @@ const SMALL_SAVING = 0.1
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
 
-export const MainWindow = ({ locale }: { locale: string }) => {
+const PRIVACY = 'https://github.com/Tiny-Studio-AR/livi/blob/main/'
+
+type MainWindowProps = {
+  locale: string
+  lang: Lang
+  prefs: Prefs
+  onPrefs: (patch: Partial<Prefs>) => void
+}
+
+export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) => {
   const t = useT()
+  // La carpeta elegida para todo lo nuevo, por su nombre: es lo que se lee en los textos.
+  const folder = prefs.dest ? baseName(prefs.dest) || prefs.dest : undefined
   const queue = useFileQueue()
   const { add, forget } = queue
   const [over, setOver] = useState(false)
@@ -125,6 +153,15 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     repeated,
     firstOutput,
   } = queue
+  // La bienvenida aparece la primera vez. Si llegan archivos (arrastrados o desde el
+  // clic derecho), se corre: la persona vino a hacer algo.
+  const [welcome, setWelcome] = useState(!prefs.onboarded)
+  const [known, setKnown] = useState(0)
+  if (files.length !== known) {
+    setKnown(files.length)
+    if (files.length > known) setWelcome(false)
+  }
+
   const count = (kind: FileKind) => files.filter((file) => file.kind === kind).length
   const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
   const goals = goalsFor(counts)
@@ -208,7 +245,8 @@ export const MainWindow = ({ locale }: { locale: string }) => {
       case 'join':
         return t('result.merged', baseName(firstOutput ?? ''))
       case 'convert':
-        return firstOutput ? t('result.converted') : t('result.none.markdown')
+        if (!firstOutput) return t('result.none.markdown')
+        return folder ? t('result.convertedIn', folder) : t('result.converted')
       case 'shrink':
         // Nada se guardó: se dice, y si hay otra opción para probar, cuál.
         if (!firstOutput) {
@@ -229,8 +267,11 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const pagesStatus = () => {
     if (pages.failed) return { summary: t('pages.failed'), ready: false }
     if (!pages.kept.length) return { summary: t('describe.pagesEmpty'), ready: false }
-    if (!pages.changed) return { summary: t('describe.pagesSame'), ready: false }
-    return { summary: t('describe.pages'), ready: !pages.saving }
+    if (!pages.changed) return { summary: t('describe.pagesIdle'), ready: false }
+    return {
+      summary: folder ? t('describe.pagesIn', folder) : t('describe.pages'),
+      ready: !pages.saving,
+    }
   }
   const pagesResult = pages.result
     ? 'error' in pages.result
@@ -257,15 +298,27 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     })
   const remove = (path: string) => guard(() => queue.remove(path), path === edited?.path)
 
-  const pdfField: ReactNode = pdfs.length > 1 && pagesFile && (
-    <OptionField label={t('field.file')}>
-      <Select
-        label={t('field.file')}
-        value={pagesFile.path}
-        options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
-        onValueChange={setPickedPdf}
-      />
-    </OptionField>
+  // El segundo paso de Editar páginas: de qué PDF, cómo se hace y lo que vale para todas.
+  const pagesStep: ReactNode = (
+    <div className="flex flex-col gap-3 px-2.5">
+      {pdfs.length > 1 && pagesFile && (
+        <Select
+          label={t('field.file')}
+          value={pagesFile.path}
+          options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
+          onValueChange={setPickedPdf}
+        />
+      )}
+      <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
+          {t('pages.turnAll')}
+        </Button>
+        <Button onClick={pages.reset} disabled={!pages.changed || pages.saving}>
+          {t('pages.reset')}
+        </Button>
+      </div>
+    </div>
   )
 
   // Lo que dejó la tarea: se puede ver en su carpeta o tomar como lista nueva.
@@ -372,6 +425,19 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
+  if (welcome) {
+    return (
+      <Welcome
+        prefs={prefs}
+        onPrefs={onPrefs}
+        onDone={() => {
+          setWelcome(false)
+          onPrefs({ onboarded: true })
+        }}
+      />
+    )
+  }
+
   return (
     <>
       <AppLayout
@@ -404,24 +470,6 @@ export const MainWindow = ({ locale }: { locale: string }) => {
                 </span>
               ) : (
                 <span className="flex shrink-0 gap-1">
-                  {editing && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        onClick={pages.turnAll}
-                        disabled={pages.saving || !kept}
-                      >
-                        {t('pages.turnAll')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={pages.reset}
-                        disabled={!pages.changed || pages.saving}
-                      >
-                        {t('pages.reset')}
-                      </Button>
-                    </>
-                  )}
                   <Button variant="ghost" onClick={clear} disabled={running}>
                     {t('files.clear')}
                   </Button>
@@ -457,6 +505,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
               goal={goal}
               counts={counts}
               settings={settings}
+              folder={folder}
               turns={{
                 png: files.some((file) => /\.(bmp|gif|tiff?)$/i.test(file.name)),
                 jpg: files.some((file) => /\.hei[cf]$/i.test(file.name)),
@@ -468,7 +517,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
               }}
               running={editing ? pages.saving : running}
               progress={progress}
-              pages={editing ? { ...pagesStatus(), field: pdfField } : undefined}
+              pages={editing ? { ...pagesStatus(), step: pagesStep } : undefined}
               result={result}
               onGoal={pickGoal}
               onSettings={changeSettings}
@@ -480,9 +529,18 @@ export const MainWindow = ({ locale }: { locale: string }) => {
         footer={
           <>
             {files.length > 0 ? <Logo height={16} /> : <span />}
-            <span className="flex items-center gap-5">
+            <span className="flex items-center gap-1">
+              <SettingsDialog
+                prefs={prefs}
+                privacyUrl={`${PRIVACY}${lang === 'es' ? 'PRIVACY.es.md' : 'PRIVACY.md'}`}
+                onPrefs={onPrefs}
+                onWelcome={() => setWelcome(true)}
+                onResetChoices={() => changeSettings(defaultSettings)}
+              />
               <HelpDialog />
-              <Credit />
+              <span className="pl-3">
+                <Credit />
+              </span>
             </span>
           </>
         }
