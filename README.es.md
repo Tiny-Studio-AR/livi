@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  PDF e imágenes en tu propia compu. No se sube nada. Libre y de código abierto.<br>
+  PDF e imágenes en tu propia computadora. No se sube nada. Libre y de código abierto.<br>
   <a href="README.md">Read in English</a>
 </p>
 
@@ -72,7 +72,7 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
 
 Livi también trabaja para un asistente como Claude, por el Model Context
 Protocol (MCP). Pedís con tus palabras ("achicá estas fotos y juntalas en un
-PDF") y el asistente se lo pide a Livi, que lo hace en tu compu con las mismas
+PDF") y el asistente se lo pide a Livi, que lo hace en tu computadora con las mismas
 reglas que la ventana: archivos nuevos, originales sin tocar y nada que se
 suba. Livi le pasa al asistente rutas y pesos, nunca el contenido de un
 archivo.
@@ -112,7 +112,7 @@ todavía no se puede abrir desde otro programa.
 ## Privacidad
 
 Livi funciona sin internet. No tiene cuentas, analíticas ni telemetría, y tus
-archivos no salen de tu compu. La única conexión que hace es la de la versión de
+archivos no salen de tu computadora. La única conexión que hace es la de la versión de
 GitHub para buscar actualizaciones. Ver la
 [política de privacidad](PRIVACY.es.md) y [SECURITY.md](SECURITY.md).
 

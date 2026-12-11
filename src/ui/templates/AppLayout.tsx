@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 
+/** El ancho de la columna de opciones: el pie lo repite para seguir su línea. */
+const OPTIONS_WIDTH = 'w-[22rem] min-[1100px]:w-[25rem] min-[1500px]:w-[28rem]'
+
 type AppLayoutProps = {
   banner?: ReactNode
   /** Arriba de la columna izquierda, a la altura del encabezado de la cola. */
@@ -12,7 +15,8 @@ type AppLayoutProps = {
   notice?: ReactNode
   /** Columna derecha: qué hacer con los archivos y el botón que lo hace. */
   panel?: ReactNode
-  footer: ReactNode
+  /** El pie: la marca a la izquierda, los enlaces de la app y quién la hace. */
+  footer: { brand: ReactNode; links: ReactNode; credit: ReactNode }
   /** Hay archivos arrastrándose sobre la ventana. */
   highlighted?: boolean
   children: ReactNode
@@ -59,14 +63,29 @@ export const AppLayout = ({
       {panel && (
         <aside
           data-region="options"
-          className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-sidebar min-[1100px]:w-[25rem] min-[1500px]:w-[28rem]"
+          className={`flex shrink-0 flex-col border-l border-line bg-sidebar ${OPTIONS_WIDTH}`}
         >
           {panel}
         </aside>
       )}
     </div>
-    <footer className="flex h-12 shrink-0 items-center justify-between gap-3 border-t border-line px-5">
-      {footer}
+    {/* Con la columna de opciones, el pie sigue su línea: los enlaces de la app quedan
+        debajo de ella y no la cruzan. */}
+    <footer className="flex h-12 shrink-0 border-t border-line">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-5">
+        {footer.brand}
+        <span className="flex items-center gap-1">
+          {!panel && footer.links}
+          <span className={panel ? undefined : 'pl-3'}>{footer.credit}</span>
+        </span>
+      </div>
+      {panel && (
+        <div
+          className={`flex shrink-0 items-center justify-between border-l border-line bg-sidebar px-2.5 ${OPTIONS_WIDTH}`}
+        >
+          {footer.links}
+        </div>
+      )}
     </footer>
   </div>
 )

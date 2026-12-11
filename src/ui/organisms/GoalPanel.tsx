@@ -68,20 +68,10 @@ const Reveal = ({ on, children }: { on: string | boolean; children: ReactNode })
   )
 }
 
-/** Los pasos siguen la cuenta de la lista de archivos, que es el 1. */
-const Step = ({
-  number,
-  title,
-  children,
-}: {
-  number: number
-  title: string
-  children: ReactNode
-}) => (
+/** Una pregunta de la columna, con sus opciones debajo. */
+const Step = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex flex-col gap-2">
-    <h2 className="m-0 px-2.5 text-[16px] leading-6 font-semibold text-text">
-      {number}. {title}
-    </h2>
+    <h2 className="m-0 px-2.5 text-[16px] leading-6 font-semibold text-text">{title}</h2>
     {children}
   </section>
 )
@@ -357,7 +347,7 @@ export const GoalPanel = ({
         disabled={running}
         className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-3.5 pb-4 [scrollbar-gutter:stable]"
       >
-        <Step number={2} title={t('step.goal')}>
+        <Step title={t('step.goal')}>
           <ChoiceList
             dense={goalFolds}
             label={t('step.goal')}
@@ -372,7 +362,7 @@ export const GoalPanel = ({
         </Step>
         {second && (
           <Reveal on={goal}>
-            <Step number={3} title={t(`step.${goal}`)}>
+            <Step title={t(`step.${goal}`)}>
               <div className="flex flex-col gap-4">{second}</div>
             </Step>
           </Reveal>

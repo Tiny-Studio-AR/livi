@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
-type Variant = 'primary' | 'secondary' | 'ghost'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant
@@ -16,6 +16,9 @@ const variants: Record<Variant, string> = {
   secondary:
     'border border-line-strong bg-canvas text-text hover:bg-subtle active:bg-line-strong/60 disabled:opacity-50',
   ghost: 'text-text-soft hover:bg-subtle hover:text-text disabled:opacity-50',
+  // Lo que no tiene vuelta: el rojo de los errores, en el texto y el borde.
+  danger:
+    'border border-danger/45 bg-canvas text-danger hover:bg-danger/10 active:bg-danger/15 disabled:opacity-50',
 }
 
 const sizes = {

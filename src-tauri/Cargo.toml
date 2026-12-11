@@ -1,6 +1,6 @@
 [package]
 name = "livi"
-version = "0.1.0"
+version = "0.1.1"
 description = "PDF e imágenes sin subir nada a internet, de Tiny Studio"
 authors = ["Tiny Studio <https://tinystudioar.com>"]
 license = "Apache-2.0"

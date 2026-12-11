@@ -448,7 +448,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   const title = (
     <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
-      1. {t('files.title')}
+      {t('files.title')}
     </h1>
   )
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
@@ -672,10 +672,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             />
           )
         }
-        footer={
-          <>
-            {files.length > 0 ? <Logo /> : <span />}
-            <span className="flex items-center gap-1">
+        footer={{
+          brand: files.length > 0 ? <Logo /> : <span />,
+          links: (
+            <>
               <SettingsDialog
                 prefs={prefs}
                 privacyUrl={`${PRIVACY}${lang === 'es' ? 'PRIVACY.es.md' : 'PRIVACY.md'}`}
@@ -684,12 +684,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 onResetChoices={canReset ? () => changeSettings(defaultSettings) : undefined}
               />
               <HelpDialog />
-              <span className="pl-3">
-                <Credit />
-              </span>
-            </span>
-          </>
-        }
+            </>
+          ),
+          credit: <Credit />,
+        }}
       >
         {files.length === 0 ? (
           <DropZone over={over} disabled={running} onPick={pick} />
