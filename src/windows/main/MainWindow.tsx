@@ -752,7 +752,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           setPending(null)
           setPickedGoal('pages')
         }}
-        onDiscard={() => pending?.action()}
+        onDiscard={() => {
+          const action = pending?.action
+          setPending(null)
+          action?.()
+        }}
       />
     </>
   )

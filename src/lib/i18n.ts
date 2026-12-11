@@ -10,7 +10,7 @@ const es = {
   'files.reveal': 'Mostrar en la carpeta',
   'files.retry': 'Reintentar',
   'files.title.pages': 'Páginas',
-  'plan.unsaved': 'Tiene páginas cambiadas sin guardar',
+  'plan.unsaved': 'Se usa el original: los cambios de páginas siguen sin guardar',
   'files.savedAs': 'Guardado como',
   'files.add': 'Agregar archivos',
   'files.dismiss': 'Cerrar el aviso',
@@ -130,8 +130,7 @@ const es = {
   'result.cancelledKept': 'Cancelado. Lo que ya estaba listo quedó guardado.',
   'error.read':
     'No se pudo leer el archivo. Fijate que siga en su lugar y que no esté abierto en otro programa.',
-  'error.unsupported':
-    'Livi no puede abrir este archivo: puede estar dañado o tener mal la extensión.',
+  'error.unsupported': 'No se puede abrir: puede estar dañado o tener mal la extensión.',
   'error.decode':
     'El archivo está dañado o incompleto. Abrilo con otro programa y guardalo de nuevo.',
   'error.locked':
@@ -319,7 +318,7 @@ const en: Record<MessageKey, string> = {
   'files.reveal': 'Show in folder',
   'files.retry': 'Try again',
   'files.title.pages': 'Pages',
-  'plan.unsaved': 'Has page changes that are not saved',
+  'plan.unsaved': 'The original is used: the page changes are still not saved',
   'files.savedAs': 'Saved as',
   'files.add': 'Add files',
   'files.dismiss': 'Dismiss',
@@ -370,7 +369,7 @@ const en: Record<MessageKey, string> = {
   'preset.whatsapp': 'For WhatsApp',
   'preset.mail': 'For email',
   'preset.web': 'For the web',
-  'preset.weight': 'Only make it lighter',
+  'preset.weight': 'Just make them lighter',
   'level.balanced': 'Good quality',
   'level.smallest': 'Lightest',
   'pdfTo.jpg': 'JPG images',
@@ -436,7 +435,7 @@ const en: Record<MessageKey, string> = {
   'result.cancelledKept': 'Cancelled. What was already done stays saved.',
   'error.read':
     'The file could not be read. Check that it is still there and not open in another program.',
-  'error.unsupported': 'Livi cannot open this file: it may be damaged or have the wrong extension.',
+  'error.unsupported': 'It cannot be opened: it may be damaged or have the wrong extension.',
   'error.decode':
     'The file is damaged or incomplete. Open it in another program and save it again.',
   'error.locked':
