@@ -227,7 +227,7 @@ const es = {
   'welcome.body':
     'Todo pasa en tu computadora: nada se sube a internet y el archivo original no se toca.',
   'welcome.start': 'Empezar',
-  'how.title': 'Se usa en tres pasos',
+  'how.title': 'Cómo se usa',
   'how.1.title': 'Arrastrá tus archivos a la ventana',
   'how.1.body': 'PDF, imágenes o textos. También carpetas enteras.',
   'how.2.title': 'Elegí qué querés hacer',
@@ -525,7 +525,7 @@ const en: Record<MessageKey, string> = {
   'welcome.body':
     'Everything happens on your computer: nothing is uploaded and the original file stays as it is.',
   'welcome.start': 'Start',
-  'how.title': 'It takes three steps',
+  'how.title': 'How to use it',
   'how.1.title': 'Drop your files on the window',
   'how.1.body': 'PDFs, images or text files. Whole folders too.',
   'how.2.title': 'Choose what you want to do',

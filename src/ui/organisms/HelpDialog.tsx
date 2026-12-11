@@ -23,7 +23,7 @@ const KeyList = ({ title, keys }: { title: string; keys: Keys }) => {
   )
 }
 
-/** Los tres pasos de siempre y los atajos. Se abre desde el pie. */
+/** Cómo se usa Livi y los atajos. Se abre desde el pie. */
 export const HelpDialog = () => {
   const t = useT()
   const general: Keys = [
@@ -74,7 +74,7 @@ export const HelpDialog = () => {
           </header>
           <div className="min-h-0 overflow-y-auto px-5 pt-5 pb-5">
             <HowSteps />
-            <p className="mt-4 mb-0 pl-[2.375rem] text-[13px] text-pretty text-text-soft">
+            <p className="mt-4 mb-0 text-[13px] text-pretty text-text-soft">
               {t('help.step.local')}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-6 border-t border-line pt-4">

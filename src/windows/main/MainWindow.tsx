@@ -448,7 +448,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   const title = (
     <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
-      1. {t('files.title')}
+      {t('files.title')}
     </h1>
   )
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
