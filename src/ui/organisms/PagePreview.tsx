@@ -18,7 +18,9 @@ type PagePreviewProps = {
   /** Pasa a la página de al lado, si hay. */
   onPrevious?: () => void
   onNext?: () => void
-  /** Cuántas páginas tiene el PDF. */
+  /** El lugar de la página en el PDF nuevo. Una página sacada no tiene: va el que tenía. */
+  place?: number
+  /** Cuántas páginas hay para contar: las que quedan, o todas si esta se sacó. */
   total: number
   onTurn: () => void
   onToggle: () => void
@@ -33,6 +35,7 @@ export const PagePreview = ({
   onClose,
   onPrevious,
   onNext,
+  place,
   total,
   onTurn,
   onToggle,
@@ -76,7 +79,7 @@ export const PagePreview = ({
               <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line pr-2 pl-5">
                 <Dialog.Title className="m-0 flex min-w-0 items-baseline gap-2 text-[14px] font-medium text-text tabular-nums">
                   <span className="shrink-0">
-                    {t('pages.pageOf', { done: item.index + 1, total })}
+                    {t('pages.pageOf', { done: place ?? item.index + 1, total })}
                   </span>
                   {item.removed && (
                     <span className="truncate text-[13px] font-normal text-text-muted">

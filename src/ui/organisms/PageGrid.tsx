@@ -165,7 +165,8 @@ export const PageGrid = ({
         ratio={ratioOf(viewed ? sizes[viewed.index] : undefined)}
         thumb={viewed ? thumbs[viewed.index] : undefined}
         load={loadLarge}
-        total={items.length}
+        place={viewed ? places.get(viewed.id) : undefined}
+        total={viewed && places.has(viewed.id) ? places.size : items.length}
         onClose={() => setViewing(null)}
         onPrevious={previous && (() => setViewing(previous.id))}
         onNext={next && (() => setViewing(next.id))}

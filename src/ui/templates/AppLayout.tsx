@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/cn'
 
 type AppLayoutProps = {
   banner?: ReactNode
   /** Arriba de la columna izquierda, a la altura del encabezado de la cola. */
   brand: ReactNode
-  /** Columna izquierda: por dónde entran los archivos. Con archivos en la lista no va:
-   * el lugar es para ellos. */
+  /** Columna izquierda: cómo se usa Livi, mientras la lista está vacía. Con archivos
+   * no va: el lugar es para ellos. */
   side?: ReactNode
   header: ReactNode
   /** Un aviso sobre la lista, entre el encabezado y los archivos. */
@@ -38,12 +37,7 @@ export const AppLayout = ({
     {banner}
     <div className="flex min-h-0 flex-1">
       {side && (
-        <aside
-          className={cn(
-            'flex w-56 shrink-0 flex-col border-r border-line bg-sidebar transition-colors duration-100 min-[900px]:w-64',
-            highlighted && 'bg-subtle',
-          )}
-        >
+        <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-sidebar min-[1000px]:w-80">
           <div className="flex h-13 shrink-0 items-center border-b border-line px-5">{brand}</div>
           <div className="min-h-0 flex-1">{side}</div>
         </aside>

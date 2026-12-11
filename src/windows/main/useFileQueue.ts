@@ -64,9 +64,10 @@ export const useFileQueue = () => {
     setFiles((current) => current.filter((file) => file.path !== path))
   }, [])
 
-  /** Vacía la lista. Lo que había se guarda aparte por si fue sin querer. */
+  /** Vacía la lista. Lo que había se guarda aparte, con sus resultados, por si fue sin
+   * querer. */
   const clear = useCallback(() => {
-    setCleared(latest.current.map((file) => ({ ...file, ...blank })))
+    setCleared(latest.current)
     setFiles([])
     setSkipped([])
     setRepeated([])

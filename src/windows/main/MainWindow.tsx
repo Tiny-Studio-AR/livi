@@ -394,7 +394,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         />
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
           {t('pages.turnAll')}
         </Button>
@@ -524,6 +524,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       case 'undo':
         if (editing) pages.undo()
+        else if (queue.canRestore) restore()
         break
       case 'redo':
         if (editing) pages.redo()
@@ -551,7 +552,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         banner={updateVersion && <UpdateBar version={updateVersion} />}
         highlighted={over}
         brand={<Logo />}
-        side={files.length === 0 && <DropZone over={over} disabled={running} onPick={pick} />}
+        side={files.length === 0 && <EmptyQueue />}
         header={
           files.length === 0 ? (
             <span className="text-[14px] text-text-muted">{t('files.none')}</span>
@@ -691,7 +692,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         }
       >
         {files.length === 0 ? (
-          <EmptyQueue />
+          <DropZone over={over} disabled={running} onPick={pick} />
         ) : editing && pages.failed ? (
           <p className="m-0 flex h-full items-center justify-center px-8 text-center text-[14px] text-pretty text-text-soft">
             {t('pages.failed')}

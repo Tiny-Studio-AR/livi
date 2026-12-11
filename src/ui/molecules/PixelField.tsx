@@ -22,7 +22,7 @@ const parse = (text: string) => {
 const show = (value: number | null) => (value === null ? '' : String(value))
 
 /** Una medida en píxeles escrita a mano. Mientras lo escrito no sirve, sigue
- * valiendo la anterior y se dice entre qué medidas va; al salir del campo vuelve a
+ * valiendo la anterior y se marca entre qué medidas va; al salir del campo vuelve a
  * mostrarse la que vale. */
 export const PixelField = ({
   label,
@@ -60,11 +60,10 @@ export const PixelField = ({
         onValueChange={change}
         onBlur={() => setText(show(value))}
       />
-      {invalid && (
-        <p role="status" className="m-0 text-[13px] text-text-soft">
-          {t('custom.side.range', sideRange)}
-        </p>
-      )}
+      {/* Siempre a la vista, para que el campo no salte al escribir. */}
+      <p className={cn('m-0 text-[13px]', invalid ? 'text-text' : 'text-text-muted')}>
+        {t('custom.side.range', sideRange)}
+      </p>
     </div>
   )
 }
