@@ -18,7 +18,7 @@ const es = {
   'files.skipped.many':
     'No se agregaron {total} archivos, entre ellos «{n}». Livi abre PDF, imágenes y texto.',
   'drop.title': 'Arrastrá tus archivos',
-  'drop.body': 'PDF, imágenes o textos. Nada sale de tu compu.',
+  'drop.body': 'PDF, imágenes o textos. Nada sale de tu computadora.',
   'drop.over': 'Soltá para agregarlos',
   'kind.image': 'Imagen',
   'kind.pdf': 'PDF',
@@ -149,7 +149,7 @@ const es = {
   'result.hint.images': 'Para bajar más, probá con Para WhatsApp.',
   'result.hint.pdf': 'Para bajar más, probá con Lo más liviano.',
   'help.open': 'Cómo funciona',
-  'help.step.local': 'Nada sale de tu compu: Livi trabaja sin internet.',
+  'help.step.local': 'Nada sale de tu computadora: Livi trabaja sin internet.',
   'help.shortcuts': 'Atajos',
   'help.pages': 'Al editar páginas',
   'help.key.add': 'Agregar archivos',
@@ -220,12 +220,12 @@ const es = {
   'settings.choices.body':
     'Livi recuerda lo último que elegiste al comprimir, convertir o cambiar tamaño.',
   'settings.choices.reset': 'Volver a las de siempre',
-  'settings.about': 'Livi {n}. Nada sale de tu compu.',
+  'settings.about': 'Livi {n}. Nada sale de tu computadora.',
   'settings.privacy': 'Privacidad',
   'settings.welcome': 'Ver la bienvenida',
   'welcome.title': 'Comprimí, juntá y convertí tus PDF y fotos.',
   'welcome.body':
-    'Todo pasa en tu compu: nada se sube a internet y el archivo original no se toca.',
+    'Todo pasa en tu computadora: nada se sube a internet y el archivo original no se toca.',
   'welcome.start': 'Empezar',
   'how.title': 'Se usa en tres pasos',
   'how.1.title': 'Arrastrá tus archivos a la ventana',

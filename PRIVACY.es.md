@@ -3,7 +3,7 @@
 [Read in English](PRIVACY.md)
 
 Livi es una app para Windows de Tiny Studio que comprime, une y convierte PDF e
-imágenes en tu propia compu.
+imágenes en tu propia computadora.
 
 ## Qué datos recolecta Livi
 
@@ -12,13 +12,13 @@ Studio ni a nadie tus archivos, sus nombres, su contenido ni datos de uso.
 
 ## Tus archivos
 
-Cada archivo se lee y se procesa en tu compu. El resultado se guarda como un
+Cada archivo se lee y se procesa en tu computadora. El resultado se guarda como un
 archivo nuevo al lado del original, o en la carpeta que elijas en
 Configuración. Livi no los sube, no los copia a otro lado y no guarda un
 historial de lo que abriste.
 
 Lo único que recuerda es lo último que elegiste (por ejemplo, "Para WhatsApp")
-y tu configuración (idioma, tema y esa carpeta), y queda en tu compu. Si pegás archivos con Ctrl+V, lee del portapapeles nada
+y tu configuración (idioma, tema y esa carpeta), y queda en tu computadora. Si pegás archivos con Ctrl+V, lee del portapapeles nada
 más que la lista de archivos copiados.
 
 ## Usar Livi desde un asistente de IA
@@ -42,7 +42,7 @@ política de privacidad.
 El link a tinystudioar.com al pie de la ventana se abre en tu navegador solo
 cuando le hacés clic.
 
-## Por qué Livi pide acceso completo a la compu
+## Por qué Livi pide acceso completo a la computadora
 
 La Store muestra a Livi como una app de confianza total. Lo necesita para leer
 los archivos que elegís y guardar el resultado al lado, estén donde estén. No
