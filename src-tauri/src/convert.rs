@@ -21,6 +21,36 @@ fn zlib(bytes: &[u8]) -> Result<Vec<u8>, JobError> {
     encoder.finish().map_err(|_| JobError::Encode)
 }
 
+/// Cuántos canales declara un JPG en su encabezado: 1 gris, 3 color, 4 CMYK.
+fn jpeg_channels(bytes: &[u8]) -> Option<u8> {
+    let mut at = 2;
+    while at + 4 <= bytes.len() {
+        if bytes[at] != 0xFF {
+            return None;
+        }
+        let marker = bytes[at + 1];
+        if marker == 0xFF {
+            at += 1;
+            continue;
+        }
+        // Marcadores sin longitud.
+        if (0xD0..=0xD8).contains(&marker) || marker == 0x01 {
+            at += 2;
+            continue;
+        }
+        // Los SOF traen el tamaño y los canales; C4, C8 y CC son otra cosa.
+        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            return bytes.get(at + 9).copied();
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        if marker == 0xDA || length < 2 {
+            return None;
+        }
+        at += 2 + length;
+    }
+    None
+}
+
 /// La imagen lista para ir adentro de un PDF.
 fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
     let decoded = images::decode(bytes)?;
@@ -33,11 +63,21 @@ fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
         "Height" => height as i64,
         "BitsPerComponent" => 8,
     };
-    // Un JPG derecho entra tal cual: sin perder calidad ni sumar peso.
-    let gray = matches!(decoded.image, DynamicImage::ImageLuma8(_));
-    if decoded.source == Some(Format::Jpg) && decoded.upright && opaque {
+    // Un JPG derecho entra tal cual: sin perder calidad ni sumar peso. Uno en CMYK
+    // no: el lector lo mostraría con los colores cambiados, así que se convierte.
+    let channels = jpeg_channels(bytes);
+    if decoded.source == Some(Format::Jpg)
+        && decoded.upright
+        && opaque
+        && matches!(channels, Some(1 | 3))
+    {
         let mut dict = base;
-        dict.set("ColorSpace", if gray { "DeviceGray" } else { "DeviceRGB" });
+        let space = if channels == Some(1) {
+            "DeviceGray"
+        } else {
+            "DeviceRGB"
+        };
+        dict.set("ColorSpace", space);
         dict.set("Filter", "DCTDecode");
         let mut stream = Stream::new(dict, bytes.to_vec());
         stream.allows_compression = false;
@@ -145,6 +185,8 @@ fn photo(document: &Document, stream: &Stream) -> Option<DynamicImage> {
             .and_then(Object::as_bool)
             .unwrap_or(false)
         || dict.has(b"Decode")
+        // Una máscara por color depende de valores exactos: recomprimir la rompería.
+        || matches!(dict.get(b"Mask"), Ok(Object::Array(_)))
         || dict.get(b"BitsPerComponent").and_then(Object::as_i64).ok() != Some(8)
     {
         return None;
@@ -289,6 +331,19 @@ mod tests {
             .filter_map(|o| o.as_stream().ok())
             .any(|s| s.content == jpg);
         assert!(embedded);
+    }
+
+    #[test]
+    fn reads_how_many_channels_a_jpg_has() {
+        let color = photo_bytes(40, 30, image::ImageFormat::Jpeg);
+        assert_eq!(jpeg_channels(&color), Some(3));
+        // SOI, un APP0 vacío y un SOF0 de 4 canales: lo que guarda un programa de imprenta.
+        let cmyk = [
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x02, 0xFF, 0xC0, 0x00, 0x14, 0x08, 0x00, 0x10, 0x00,
+            0x10, 0x04,
+        ];
+        assert_eq!(jpeg_channels(&cmyk), Some(4));
+        assert_eq!(jpeg_channels(b"no es un jpg"), None);
     }
 
     #[test]

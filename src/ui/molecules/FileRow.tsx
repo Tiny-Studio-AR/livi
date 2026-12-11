@@ -26,8 +26,7 @@ type FileRowProps = {
   kind: FileKind
   size: string
   status?: JobStatus
-  /** Sin 
-atio no se muestra la diferencia de peso (unir, separar, rotar). */
+  /** Sin ratio no se muestra la diferencia de peso (unir, separar, rotar). */
   output?: { name: string; size?: string; ratio?: number }
   error?: JobError | null
   locked: boolean

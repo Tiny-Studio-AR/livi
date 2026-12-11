@@ -18,17 +18,20 @@ import { ActionPanel } from './ActionPanel'
 
 const presets: CompressPreset[] = ['whatsapp', 'mail', 'web', 'weight']
 
-const describe = (options: ImageOptions, t: Translate) => {
+const describe = (options: ImageOptions, turnsPng: boolean, t: Translate) => {
   const format = options.format ? formatLabel(options.format) : t('describe.sameFormat')
   const size = options.maxSide ? t('describe.upTo', options.maxSide) : t('describe.sameSize')
   const lossless = options.format === 'png' ? ` ${t('describe.lossless')}` : ''
-  return `${format}, ${size}.${lossless} ${t('describe.keep')}`
+  const asPng = !options.format && turnsPng ? ` ${t('describe.asPng')}` : ''
+  return `${format}, ${size}.${lossless}${asPng} ${t('describe.keep')}`
 }
 
 type ImagePanelProps = {
   before?: ReactNode
   choice: ImageChoice
   count: number
+  /** Hay imágenes en un formato que Livi abre pero no escribe. */
+  turnsPng: boolean
   running: boolean
   progress: { done: number; total: number }
   onAction: (action: ImageAction) => void
@@ -40,6 +43,7 @@ export const ImagePanel = ({
   before,
   choice,
   count,
+  turnsPng,
   running,
   progress,
   onAction,
@@ -52,7 +56,7 @@ export const ImagePanel = ({
   return (
     <ActionPanel
       label={t('action.label')}
-      summary={makesPdf(choice) ? t('describe.pdf') : describe(optionsFor(choice), t)}
+      summary={makesPdf(choice) ? t('describe.pdf') : describe(optionsFor(choice), turnsPng, t)}
       runLabel={t(`action.run.${choice.action}`, images)}
       running={running}
       progress={progress}

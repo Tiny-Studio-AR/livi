@@ -72,6 +72,3 @@ export const pdfJob = (choice: Exclude<PdfChoice, { action: 'pages' }>): JobStar
 
 export const onJobProgress = (handler: (progress: JobProgress) => void) =>
   listen<JobProgress>('job-progress', ({ payload }) => handler(payload))
-
-export const isFinished = (status: JobStatus | undefined) =>
-  status === 'done' || status === 'unchanged' || status === 'error'

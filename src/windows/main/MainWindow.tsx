@@ -23,11 +23,30 @@ import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
 
+/** Qué dice el pie cuando termina la tarea. */
+type Outcome = 'weight' | 'merged' | 'split' | 'images' | 'markdown' | 'same'
+
+const pdfOutcome = (choice: PdfChoice): Outcome => {
+  switch (choice.action) {
+    case 'merge':
+      return 'merged'
+    case 'split':
+      return 'split'
+    case 'convert':
+      return choice.to === 'markdown' ? 'markdown' : 'images'
+    case 'compress':
+      return 'weight'
+    default:
+      return 'same'
+  }
+}
+
 const extensions = [
   'pdf',
   'jpg',
   'jpeg',
   'jfif',
+  'jpe',
   'png',
   'webp',
   'bmp',
@@ -50,8 +69,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const [pdfChoices, setPdfChoices] = useState(defaultPdfChoice)
   const [pdfAction, setPdfAction] = useState<PdfAction | null>(null)
   const [pickedMode, setPickedMode] = useState<FileKind | null>(null)
-  const [ranPdf, setRanPdf] = useState<PdfChoice | null>(null)
-  const [ranImagePdf, setRanImagePdf] = useState(false)
+  const [ran, setRan] = useState<Outcome>('same')
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
 
   useEffect(() => {
@@ -121,8 +139,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     setPdfAction(next.action)
     setPdfChoices((current) => ({ ...current, [next.action]: next }))
   }
-  const { files, running, progress, saved, failed, hasResults, skipped, lastKind, firstOutput } =
-    queue
+  const { files, running, progress, saved, failed, hasResults, skipped, firstOutput } = queue
   const images = files.filter((file) => file.kind === 'image')
   const pdfs = files.filter((file) => file.kind === 'pdf')
   // Con dos o más PDF lo más probable es unirlos; con uno, ver sus páginas.
@@ -155,23 +172,18 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     setPdfChoices((current) => ({ ...current, compress: pdfChoice }))
     setPdfAction('compress')
     setPickedMode(images.length ? 'image' : 'pdf')
-    ;(async () => {
-      if (images.length) await queue.run('image', processImages(optionsFor(imageChoice)))
-      if (pdfs.length) {
-        setRanPdf(pdfChoice)
-        await queue.run('pdf', pdfJob(pdfChoice))
-      }
-    })()
-  }, [autoCompress, running, files.length, images.length, pdfs.length, queue])
+    setRan('weight')
+    queue.run(['image', processImages(optionsFor(imageChoice))], ['pdf', pdfJob(pdfChoice)])
+  }, [autoCompress, running, files.length, images.length, queue])
 
   const runPdf = () => {
     if (pdfChoice.action === 'pages') return
-    setRanPdf(pdfChoice)
-    queue.run('pdf', pdfJob(pdfChoice))
+    setRan(pdfOutcome(pdfChoice))
+    queue.run(['pdf', pdfJob(pdfChoice)])
   }
   const runImages = () => {
-    setRanImagePdf(makesPdf(choice))
-    queue.run('image', makesPdf(choice) ? imagesToPdf : processImages(optionsFor(choice)))
+    setRan(makesPdf(choice) ? 'merged' : 'weight')
+    queue.run(['image', makesPdf(choice) ? imagesToPdf : processImages(optionsFor(choice))])
   }
 
   const modeField: ReactNode = kinds.length > 1 && (
@@ -185,28 +197,30 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     </OptionField>
   )
 
-  const merged = () => t('result.merged', baseName(firstOutput ?? ''))
-  const pdfResult = () => {
-    switch (ranPdf?.action) {
-      case 'merge':
-        return merged()
+  const doneText = () => {
+    switch (ran) {
+      case 'merged':
+        return t('result.merged', baseName(firstOutput ?? ''))
       case 'split':
         return t('result.split')
-      case 'convert':
-        return ranPdf.to === 'markdown' ? t('result.markdown') : t('result.images')
-      case 'compress':
-        return weightResult()
+      case 'images':
+        return t('result.images')
+      case 'markdown':
+        return t('result.markdown')
+      case 'weight':
+        return saved > 0
+          ? t('result.saved', formatBytes(saved, locale))
+          : saved < 0
+            ? t('result.grew', formatBytes(-saved, locale))
+            : t('result.same')
       default:
         return t('result.same')
     }
   }
-  const imageResult = () => (ranImagePdf ? merged() : weightResult())
-  const weightResult = () =>
-    saved > 0
-      ? t('result.saved', formatBytes(saved, locale))
-      : saved < 0
-        ? t('result.grew', formatBytes(-saved, locale))
-        : t('result.same')
+  const failedText = failed === 1 ? t('result.failed.one') : t('result.failed.many', failed)
+  // Lo que salió bien y lo que no, los dos a la vista.
+  const resultText = () =>
+    failed === 0 ? doneText() : firstOutput ? `${doneText()} ${failedText}` : failedText
 
   const pagesStatus = () => {
     if (pages.failed) return { summary: t('pages.failed'), ready: false }
@@ -235,15 +249,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const status = editing
     ? pagesResult
     : hasResults
-      ? failed > 0 && !firstOutput
-        ? failed === 1
-          ? t('result.failed.one')
-          : t('result.failed.many', failed)
-        : lastKind === 'pdf'
-          ? pdfResult()
-          : lastKind === 'text'
-            ? t('result.markdown')
-            : imageResult()
+      ? resultText()
       : skipped === 1
         ? t('files.skipped.one')
         : skipped > 1
@@ -278,6 +284,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             before={modeField}
             choice={choice}
             count={images.length}
+            turnsPng={images.some((file) => /\.(bmp|gif|tiff?)$/i.test(file.name))}
             running={running}
             progress={progress}
             onAction={pickAction}
@@ -303,7 +310,10 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             count={texts.length}
             running={running}
             progress={progress}
-            onRun={() => queue.run('text', toMarkdown)}
+            onRun={() => {
+              setRan('markdown')
+              queue.run(['text', toMarkdown])
+            }}
           />
         ) : null
       }

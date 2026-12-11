@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useT } from '@/lib/i18n'
-import { Button, ProgressBar } from '@/ui/atoms'
+import { Button, ProgressBar, Spinner } from '@/ui/atoms'
 
 type ActionPanelProps = {
   label: string
@@ -8,7 +8,9 @@ type ActionPanelProps = {
   summary: string
   runLabel: string
   running: boolean
-  progress: { done: number; total: number }
+  /** Sin avance que contar (guardar un solo archivo), se muestra `busyLabel`. */
+  progress?: { done: number; total: number }
+  busyLabel?: string
   disabled?: boolean
   onRun: () => void
 }
@@ -21,6 +23,7 @@ export const ActionPanel = ({
   runLabel,
   running,
   progress,
+  busyLabel,
   disabled,
   onRun,
 }: ActionPanelProps) => {
@@ -41,7 +44,12 @@ export const ActionPanel = ({
 
       <div className="flex min-h-8 items-center justify-between gap-6">
         <p className="m-0 min-w-0 text-[12px] text-pretty text-text-soft">{summary}</p>
-        {running ? (
+        {running && !progress ? (
+          <span className="flex h-8 shrink-0 items-center gap-2 text-[12px] text-text-soft">
+            <Spinner />
+            {busyLabel}
+          </span>
+        ) : running && progress ? (
           <div className="flex w-56 shrink-0 items-center gap-3">
             <ProgressBar
               value={progress.done}

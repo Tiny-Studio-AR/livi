@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { inspectFiles, type FileKind } from '@/lib/ipc'
-import { isFinished, onJobProgress, type FileEntry, type JobStart } from '@/lib/jobs'
+import { onJobProgress, type FileEntry, type JobStart } from '@/lib/jobs'
+import { summarize } from '@/lib/results'
+
+/** Una tarea sobre todos los archivos de un tipo. */
+export type Step = [kind: FileKind, start: JobStart]
+
+const blank = { status: undefined, outputPath: null, bytesAfter: null, error: null }
 
 export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [skipped, setSkipped] = useState(0)
   const [running, setRunning] = useState(false)
-  const [lastKind, setLastKind] = useState<FileKind | null>(null)
   const jobId = useRef(0)
 
   useEffect(() => {
@@ -48,43 +53,42 @@ export const useFileQueue = () => {
   const clear = useCallback(() => {
     setFiles([])
     setSkipped(0)
-    setLastKind(null)
   }, [])
 
   /** Olvida los resultados: se llama cuando cambia lo que se quiere hacer. */
   const forget = useCallback(() => {
-    setLastKind(null)
     setFiles((current) =>
       current.some((file) => file.status)
-        ? current.map((file) => ({
-            ...file,
-            status: undefined,
-            outputPath: null,
-            bytesAfter: null,
-            error: null,
-          }))
+        ? current.map((file) => ({ ...file, ...blank }))
         : current,
     )
   }, [])
 
-  /** Corre una tarea sobre todos los archivos de un tipo, en el orden de la lista. */
+  /** Corre las tareas una atrás de la otra, cada una sobre los archivos de su tipo
+   * y en el orden de la lista. El resumen las cuenta a todas juntas. */
   const run = useCallback(
-    async (kind: FileKind, start: JobStart) => {
-      const paths = files.filter((file) => file.kind === kind).map((file) => file.path)
-      if (!paths.length) return
-      jobId.current += 1
-      const targets = new Set(paths)
+    async (...steps: Step[]) => {
+      const plan = steps
+        .map(([kind, start]) => ({
+          start,
+          paths: files.filter((file) => file.kind === kind).map((file) => file.path),
+        }))
+        .filter((step) => step.paths.length)
+      if (!plan.length) return
+      const targets = new Set(plan.flatMap((step) => step.paths))
       setFiles((current) =>
-        current.map((file) =>
-          targets.has(file.path)
-            ? { ...file, status: 'waiting', outputPath: null, bytesAfter: null, error: null }
-            : file,
-        ),
+        current.map((file) => ({
+          ...file,
+          ...blank,
+          status: targets.has(file.path) ? ('waiting' as const) : undefined,
+        })),
       )
-      setLastKind(kind)
       setRunning(true)
       try {
-        await start(jobId.current, paths)
+        for (const step of plan) {
+          jobId.current += 1
+          await step.start(jobId.current, step.paths)
+        }
       } finally {
         setRunning(false)
       }
@@ -92,25 +96,17 @@ export const useFileQueue = () => {
     [files],
   )
 
-  const targets = lastKind ? files.filter((file) => file.kind === lastKind) : []
-  const finished = targets.filter((file) => isFinished(file.status))
-  const failed = finished.filter((file) => file.status === 'error').length
-  const saved = finished.reduce(
-    (sum, file) =>
-      file.status === 'done' && file.bytesAfter != null ? sum + file.bytes - file.bytesAfter : sum,
-    0,
-  )
+  const { done, total, failed, saved, firstOutput } = summarize(files)
 
   return {
     files,
     skipped,
     running,
-    lastKind,
-    progress: { done: finished.length, total: targets.length },
+    progress: { done, total },
     saved,
     failed,
-    hasResults: !running && finished.length > 0,
-    firstOutput: targets.find((file) => file.outputPath)?.outputPath ?? null,
+    hasResults: !running && done > 0,
+    firstOutput,
     add,
     remove,
     clear,
