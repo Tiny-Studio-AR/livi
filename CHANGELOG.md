@@ -12,6 +12,7 @@ What changes in each version of Livi. The format follows
   works.
 - Settings and How it works sit under the options column, which now reaches the
   bottom of the window. They used to cross its edge.
+- Discarding page changes, which cannot be undone, is now a red button.
 - In Spanish, the texts say "computadora" instead of "compu".
 
 ## 0.1.0 - 2026-12-11

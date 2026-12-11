@@ -28,7 +28,9 @@ export const DiscardDialog = ({ name, closes, onKeep, onDiscard }: DiscardDialog
           </AlertDialog.Description>
           <div className="flex justify-end gap-2">
             <AlertDialog.Action asChild>
-              <Button onClick={onDiscard}>{t(closes ? 'discard.close' : 'discard.confirm')}</Button>
+              <Button variant="danger" onClick={onDiscard}>
+                {t(closes ? 'discard.close' : 'discard.confirm')}
+              </Button>
             </AlertDialog.Action>
             <AlertDialog.Cancel asChild>
               <Button variant="primary">{t('discard.keep')}</Button>
