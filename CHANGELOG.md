@@ -56,7 +56,9 @@ First version.
   is left out when the chosen action does not use it. A new format is promised
   only when it is certain. With more than one kind of file, a filter works with
   images, PDFs or text files only.
-- Adding files after a job brings the button back, ready to run again.
+- Adding files after a job keeps what was already saved and runs only the new
+  ones.
+- Clearing the list by mistake can be undone.
 - Every file shows its size before and after, and the total saved. Errors show
   in full under the file name and say what to do next; the rest keep going.
 - Cancel a job while it runs. Files already saved stay and nothing is left half
@@ -71,7 +73,7 @@ First version.
   PDF, switching to another one or closing the window asks first.
 - Shortcuts: Ctrl+O to add, Ctrl+V to paste files copied in File Explorer,
   Ctrl+Enter to run, F6 to jump between the list and the options. Editing
-  pages: Ctrl+A, Del, Esc and Ctrl+Z.
+  pages: Ctrl+A, Del, Esc, Ctrl+Z to undo and Ctrl+Y to redo.
 - Spanish and English, light and dark.
 
 ### AI assistants

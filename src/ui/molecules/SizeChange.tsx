@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { useT } from '@/lib/i18n'
 
 type SizeChangeProps = {
   before: string
@@ -9,6 +10,7 @@ type SizeChangeProps = {
 
 /** Peso antes y después. El verde marca solo el ahorro. */
 export const SizeChange = ({ before, after, ratio }: SizeChangeProps) => {
+  const t = useT()
   const percent = Math.round((ratio - 1) * 100)
   const sign = percent > 0 ? '+' : percent < 0 ? '−' : ''
   return (
@@ -23,7 +25,7 @@ export const SizeChange = ({ before, after, ratio }: SizeChangeProps) => {
         )}
       >
         {sign}
-        {Math.abs(percent)} %
+        {t('percent', Math.abs(percent))}
       </span>
     </span>
   )

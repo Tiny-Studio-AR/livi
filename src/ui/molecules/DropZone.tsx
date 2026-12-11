@@ -1,4 +1,4 @@
-import { FileUp, FolderOpen } from 'lucide-react'
+import { FileUp, FolderSearch } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import { Button } from '@/ui/atoms'
 
@@ -22,7 +22,7 @@ export const DropZone = ({ over, disabled, onPick }: DropZoneProps) => {
       </div>
       <Button
         variant="primary"
-        icon={<FolderOpen className="size-4" />}
+        icon={<FolderSearch className="size-4" />}
         onClick={onPick}
         disabled={disabled}
       >

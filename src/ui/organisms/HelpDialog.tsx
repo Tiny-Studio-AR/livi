@@ -40,6 +40,7 @@ export const HelpDialog = () => {
     ['Esc', 'help.key.unselect'],
     [t('help.combo.remove'), 'help.key.remove'],
     ['Ctrl + Z', 'help.key.undo'],
+    ['Ctrl + Y', 'help.key.redo'],
     [t('help.combo.view'), 'help.key.view'],
     [t('help.combo.arrows'), 'help.key.browse'],
   ]

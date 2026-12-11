@@ -24,6 +24,10 @@ test('al comprimir, un formato nuevo se promete solo si es seguro', () => {
   assert.equal(shrink('foto.jpg', { preset: 'weight' }), t('plan.shrink.imageSame'))
   assert.equal(shrink('IMG_0042.HEIC', { preset: 'weight' }), t('plan.shrink.image', 'JPG'))
   assert.equal(shrink('plano.tiff', { preset: 'weight' }), t('plan.shrink.image', 'PNG'))
+  assert.equal(
+    shrink('IMG_0042.HEIC', { preset: 'web' }),
+    t('plan.shrink.either', { a: 'WebP', b: 'JPG' }) + t('plan.upTo', 1920),
+  )
 })
 
 test('al convertir, cada fila dice a qué pasa y avisa si ya está en ese formato', () => {

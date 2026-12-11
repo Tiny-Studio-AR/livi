@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { cn } from '@/lib/cn'
 import { sideRange } from '@/lib/goals'
+import { useT } from '@/lib/i18n'
 import { TextField } from '@/ui/atoms'
 
 type PixelFieldProps = {
@@ -20,7 +22,8 @@ const parse = (text: string) => {
 const show = (value: number | null) => (value === null ? '' : String(value))
 
 /** Una medida en píxeles escrita a mano. Mientras lo escrito no sirve, sigue
- * valiendo la anterior; al salir del campo vuelve a mostrarse. */
+ * valiendo la anterior y se dice entre qué medidas va; al salir del campo vuelve a
+ * mostrarse la que vale. */
 export const PixelField = ({
   label,
   value,
@@ -29,7 +32,9 @@ export const PixelField = ({
   onValueChange,
   className,
 }: PixelFieldProps) => {
+  const t = useT()
   const [text, setText] = useState(show(value))
+  const invalid = text === '' ? !optional : parse(text) === null
 
   useEffect(() => {
     setText((current) => (parse(current) === value ? current : show(value)))
@@ -44,15 +49,22 @@ export const PixelField = ({
   }
 
   return (
-    <TextField
-      label={label}
-      value={text}
-      placeholder={placeholder}
-      unit="px"
-      inputMode="numeric"
-      onValueChange={change}
-      onBlur={() => setText(show(value))}
-      className={className}
-    />
+    <div className={cn('flex flex-col gap-1', className)}>
+      <TextField
+        label={label}
+        value={text}
+        placeholder={placeholder}
+        unit="px"
+        inputMode="numeric"
+        aria-invalid={invalid || undefined}
+        onValueChange={change}
+        onBlur={() => setText(show(value))}
+      />
+      {invalid && (
+        <p role="status" className="m-0 text-[13px] text-text-soft">
+          {t('custom.side.range', sideRange)}
+        </p>
+      )}
+    </div>
   )
 }

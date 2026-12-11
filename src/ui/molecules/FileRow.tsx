@@ -140,21 +140,24 @@ export const FileRow = ({
         )}
         <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span
-            className={cn('flex min-w-0 text-[14px]', dimmed ? 'text-text-soft' : 'text-text')}
-            title={path}
-          >
-            <FileName name={name} />
-            {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
-            <span className="sr-only">, {t(`kind.${kind}`)}</span>
-          </span>
+          <Tooltip content={path}>
+            <span
+              className={cn('flex min-w-0 text-[14px]', dimmed ? 'text-text-soft' : 'text-text')}
+            >
+              <FileName name={name} />
+              {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
+              <span className="sr-only">, {t(`kind.${kind}`)}</span>
+            </span>
+          </Tooltip>
           {failure ? (
             <span className="text-[13px] text-pretty text-danger">{failure}</span>
           ) : output ? (
-            <span className="flex min-w-0 gap-1 text-[13px] text-text-muted" title={output.name}>
-              <span className="shrink-0">{t('files.savedAs')}</span>
-              <FileName name={output.name} />
-            </span>
+            <Tooltip content={output.name}>
+              <span className="flex min-w-0 gap-1 text-[13px] text-text-muted">
+                <span className="shrink-0">{t('files.savedAs')}</span>
+                <FileName name={output.name} />
+              </span>
+            </Tooltip>
           ) : (
             note && <span className="truncate text-[13px] text-text-soft">{note}</span>
           )}

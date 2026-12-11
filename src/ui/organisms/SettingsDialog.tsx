@@ -6,7 +6,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { ArrowUpRight, Settings as Gear, X } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import type { Prefs } from '@/lib/prefs'
-import { Button, ChoiceList, IconButton } from '@/ui/atoms'
+import { Button, IconButton } from '@/ui/atoms'
 import { LanguageSelect, ThemeSwitch } from '@/ui/molecules'
 
 type SettingsDialogProps = {
@@ -20,8 +20,6 @@ type SettingsDialogProps = {
    * Sin esto, ya están como siempre o hay una tarea en marcha. */
   onResetChoices?: () => void
 }
-
-type Where = 'beside' | 'folder'
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-4 border-b border-line py-4 last:border-b-0">
@@ -41,8 +39,6 @@ export const SettingsDialog = ({
   const t = useT()
   const [opened, setOpened] = useState(false)
   const [version, setVersion] = useState('')
-  // Elegir "en una carpeta" todavía no cambia nada: falta decir cuál.
-  const [where, setWhere] = useState<Where>('beside')
 
   useEffect(() => {
     getVersion()
@@ -50,23 +46,13 @@ export const SettingsDialog = ({
       .catch(() => undefined)
   }, [])
 
-  const toggle = (next: boolean) => {
-    if (next) setWhere(prefs.dest ? 'folder' : 'beside')
-    setOpened(next)
-  }
-
-  const pickWhere = (next: Where) => {
-    setWhere(next)
-    if (next === 'beside') onPrefs({ dest: null })
-  }
-
   const pickFolder = async () => {
     const folder = await open({ directory: true, defaultPath: prefs.dest ?? undefined })
     if (typeof folder === 'string') onPrefs({ dest: folder })
   }
 
   return (
-    <Dialog.Root open={opened} onOpenChange={toggle}>
+    <Dialog.Root open={opened} onOpenChange={setOpened}>
       <Dialog.Trigger asChild>
         <Button variant="ghost" icon={<Gear className="size-4" />}>
           {t('settings.title')}
@@ -103,31 +89,25 @@ export const SettingsDialog = ({
               <ThemeSwitch value={prefs.theme} onValueChange={(theme) => onPrefs({ theme })} />
             </Row>
             <Row label={t('settings.save')}>
-              <div className="flex flex-col gap-2">
-                <ChoiceList<Where>
-                  label={t('settings.save')}
-                  value={where}
-                  options={[
-                    {
-                      value: 'beside',
-                      label: t('settings.save.beside'),
-                      hint: t('settings.save.besideHint'),
-                    },
-                    {
-                      value: 'folder',
-                      label: t('settings.save.folder'),
-                      hint: prefs.dest ?? t('settings.save.folderHint'),
-                    },
-                  ]}
-                  onValueChange={pickWhere}
-                />
-                {where === 'folder' && (
-                  <span className="pl-[2.375rem]">
-                    <Button onClick={pickFolder}>
-                      {t(prefs.dest ? 'settings.save.change' : 'settings.save.pick')}
-                    </Button>
+              <div className="flex flex-col items-start gap-2.5 pt-1.5">
+                <p role="status" className="m-0 flex max-w-full min-w-0 flex-col">
+                  <span className="text-[14px] text-text">
+                    {t(prefs.dest ? 'settings.save.folder' : 'settings.save.beside')}
                   </span>
-                )}
+                  <span className="text-[13px] text-pretty [overflow-wrap:anywhere] text-text-soft">
+                    {prefs.dest ?? t('settings.save.besideHint')}
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={pickFolder}>
+                    {t(prefs.dest ? 'settings.save.change' : 'settings.save.pick')}
+                  </Button>
+                  {prefs.dest && (
+                    <Button variant="ghost" onClick={() => onPrefs({ dest: null })}>
+                      {t('settings.save.back')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </Row>
             <Row label={t('settings.choices')}>

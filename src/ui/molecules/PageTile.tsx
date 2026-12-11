@@ -6,7 +6,10 @@ import { IconButton, Tooltip } from '@/ui/atoms'
 import { PageSheet } from './PageSheet'
 
 type PageTileProps = {
+  /** El lugar en el PDF nuevo; si la página se sacó, el que tenía. */
   number: number
+  /** El lugar que tenía en el original, cuando cambió. */
+  was?: number
   thumb?: string
   /** Proporción ancho / alto de la página sin girar. */
   ratio: number
@@ -30,6 +33,7 @@ type PageTileProps = {
 
 export const PageTile = ({
   number,
+  was,
   thumb,
   ratio,
   rotate,
@@ -102,7 +106,11 @@ export const PageTile = ({
             removed ? 'text-text-muted' : 'text-text-soft',
           )}
         >
-          {removed ? `${number} · ${t('pages.removed')}` : number}
+          {removed
+            ? `${number} · ${t('pages.removed')}`
+            : was
+              ? `${number} · ${t('pages.was', was)}`
+              : number}
         </span>
         <span className="flex">
           <Tooltip content={t('pages.view')}>

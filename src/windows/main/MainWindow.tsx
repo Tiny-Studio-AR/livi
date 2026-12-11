@@ -4,7 +4,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { Plus, X } from 'lucide-react'
+import { ArrowLeft, Plus, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
 import {
   canRun,
@@ -97,7 +97,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // El PDF cuyas páginas se abrieron: sigue cargado al pasar por otro objetivo.
   const [openedPdf, setOpenedPdf] = useState<string | null>(null)
   // Lo que se iba a hacer cuando había páginas cambiadas sin guardar.
-  const [pending, setPending] = useState<(() => void) | null>(null)
+  const [pending, setPending] = useState<{ action: () => void; closes: boolean } | null>(null)
+  // Llegaron archivos con una tarea en marcha: no entran, y se avisa.
+  const [refused, setRefused] = useState(false)
+  const ranLatest = useRef(ran)
+  ranLatest.current = ran
 
   // La bienvenida aparece la primera vez. Hasta saber si Livi se abrió con archivos no
   // se decide (`null`): quien vino a hacer algo no la ve.
@@ -111,13 +115,15 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   /** Suma archivos. La lista vuelve a mostrarse entera y la bienvenida se corre. */
   const take = useCallback(
-    (paths: string[], keep = false) => {
+    (paths: string[]) => {
       if (!paths.length) return Promise.resolve()
       leaveLatest.current()
       setFilter('all')
-      return add(paths, keep)
+      // A un PDF ya juntado no se le suma nada: hay que armarlo de nuevo.
+      if (ranLatest.current === 'join') forget()
+      return add(paths)
     },
-    [add],
+    [add, forget],
   )
 
   // Con una tarea en marcha no entran archivos: los botones de agregar también esperan.
@@ -127,7 +133,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       if (payload.type === 'leave') setOver(false)
       if (payload.type === 'drop') {
         setOver(false)
-        if (!busy.current) take(payload.paths)
+        if (busy.current) setRefused(true)
+        else take(payload.paths)
       }
     })
     return () => {
@@ -135,14 +142,17 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     }
   }, [take])
 
+  useEffect(() => {
+    if (!running) setRefused(false)
+  }, [running])
+
   // "Comprimir con Livi" del Explorador: los archivos llegan con la orden de comprimir.
   // `arrived` junta los que faltan comprimir; `arrivals` avisa cada vez que llega una tanda.
   const arrived = useRef<string[]>([])
   const [arrivals, setArrivals] = useState(0)
   const receive = useCallback(
     async (launch: Launch) => {
-      // Lo que llega para comprimir se suma a lo que ya se hizo, sin borrarlo.
-      await take(launch.files, launch.compress)
+      await take(launch.files)
       if (!launch.compress || !launch.files.length) return
       arrived.current.push(...launch.files)
       setArrivals((count) => count + 1)
@@ -192,6 +202,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   const count = (kind: FileKind) => shown.filter((file) => file.kind === kind).length
   const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
+  // Lo que el objetivo toca y quedó sin hacer: llegó después de un resultado o la tarea
+  // se canceló antes. Se hace solo eso, sin repetir lo que ya está guardado.
+  const waiting =
+    goal && !editing && goal !== 'join'
+      ? shown.filter((file) => touches(goal, file.kind) && !file.status)
+      : []
+  const rest = !running && waiting.length > 0 && files.some((file) => file.status)
+  const left = (kind: FileKind) => waiting.filter((file) => file.kind === kind).length
   const pdfs = files.filter((file) => file.kind === 'pdf')
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const edited = editing ? pagesFile : pdfs.find((file) => file.path === openedPdf)
@@ -244,7 +262,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const run = () => {
     if (!goal || goal === 'pages') return
     setRan(goal)
-    const only = scope === 'all' ? undefined : new Set(shown.map((file) => file.path))
+    const only = rest
+      ? new Set(waiting.map((file) => file.path))
+      : scope === 'all'
+        ? undefined
+        : new Set(shown.map((file) => file.path))
     queue.run(stepsFor(goal, settings, t, prefs.dest, joinName), only)
   }
   const pickFilter = (next: FileKind | 'all') => {
@@ -294,7 +316,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     failed === 0 ? doneText() : firstOutput ? `${doneText()} ${failedText}` : failedText
 
   const pagesStatus = () => {
-    if (pages.failed) return { summary: t('pages.failed'), ready: false }
+    if (pages.failed) return { summary: t('pages.failedHint'), ready: false }
     if (!pages.kept.length) return { summary: t('describe.pagesEmpty'), ready: false }
     if (!pages.changed) return { summary: t('describe.pagesIdle'), ready: false }
     return {
@@ -313,7 +335,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const unsaved = pages.changed && !savedPdf && !pages.failed
   /** Hace `action` ya, o pregunta antes si con eso se pierden cambios de páginas. */
   const guard = (action: () => void, loses = true) =>
-    unsaved && loses ? setPending(() => action) : action()
+    unsaved && loses ? setPending({ action, closes: false }) : action()
 
   const clear = () =>
     guard(() => {
@@ -328,6 +350,22 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       setFilter('all')
     })
   const remove = (path: string) => guard(() => queue.remove(path), path === edited?.path)
+  const restore = () => {
+    queue.restore()
+    setFilter('all')
+  }
+  const dismiss = () => {
+    queue.dismissNotice()
+    setRefused(false)
+  }
+
+  // De Editar páginas se vuelve a lo que se estaba haciendo con la lista.
+  const listGoal = useRef<Goal | null>(null)
+  if (goal && !editing) listGoal.current = goal
+  const backGoal =
+    listGoal.current && goals.includes(listGoal.current)
+      ? listGoal.current
+      : goals.find((option) => option !== 'pages')
 
   // Cerrar la ventana también pierde lo que no se guardó: se pregunta igual.
   const unsavedLatest = useRef(unsaved)
@@ -337,7 +375,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     const off = main.onCloseRequested((event) => {
       if (!unsavedLatest.current) return
       event.preventDefault()
-      setPending(() => () => main.destroy())
+      setPending({ action: () => main.destroy(), closes: true })
     })
     return () => {
       off.then((fn) => fn())
@@ -361,7 +399,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           {t('pages.turnAll')}
         </Button>
         <Button onClick={pages.undo} disabled={!pages.canUndo || pages.saving}>
-          {t('pages.undo')}
+          {t('action.undo')}
+        </Button>
+        <Button onClick={pages.redo} disabled={!pages.canRedo || pages.saving}>
+          {t('action.redo')}
         </Button>
         <Button onClick={pages.reset} disabled={!pages.changed || pages.saving}>
           {t('pages.reset')}
@@ -390,7 +431,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         ? {
             text: resultText(),
             onReveal: revealFirst,
-            onContinue: outputs.length ? () => replace(outputs) : undefined,
+            onContinue: outputs.length && !rest ? () => replace(outputs) : undefined,
           }
         : null
 
@@ -405,6 +446,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const canReset = !running && JSON.stringify(settings) !== JSON.stringify(defaultSettings)
   const firstJoined = shown.find((file) => touches('join', file.kind))
 
+  const title = (
+    <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
+      1. {t('files.title')}
+    </h1>
+  )
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
   const heading: ReactNode = over ? (
     t('drop.over')
@@ -416,14 +462,13 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     )
   ) : editing && pagesFile ? (
     <>
+      {title}
       <span className="truncate">{pagesFile.name}</span>
       <span className="shrink-0">· {pageCount}</span>
     </>
   ) : (
     <>
-      <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
-        1. {t('files.title')}
-      </h1>
+      {title}
       <span className="truncate">
         {shown.length} · {formatBytes(total, locale)}
       </span>
@@ -435,6 +480,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     skipped.length > 1 && t('files.skipped.many', { total: skipped.length, n: skipped[0] }),
     repeated.length === 1 && t('files.repeated.one', repeated[0]),
     repeated.length > 1 && t('files.repeated.many', repeated.length),
+    refused && t('files.busy'),
   ].filter(Boolean)
 
   // Los atajos leen lo último de la pantalla sin volver a registrarse en cada cambio.
@@ -451,7 +497,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       case 'paste':
         event.preventDefault()
-        if (!running) clipboardFiles().then((paths) => take(paths))
+        if (running) setRefused(true)
+        else clipboardFiles().then((paths) => take(paths))
         break
       case 'region': {
         event.preventDefault()
@@ -462,7 +509,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       }
       case 'run':
-        if (!ready || running || pages.saving || result) return
+        if (!ready || running || pages.saving || (result && !rest)) return
         event.preventDefault()
         if (editing) pages.save()
         else run()
@@ -477,6 +524,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       case 'undo':
         if (editing) pages.undo()
+        break
+      case 'redo':
+        if (editing) pages.redo()
         break
       case 'unselect':
         if (picked) pages.unselect()
@@ -525,6 +575,17 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                     {t('pages.unselect')}
                   </Button>
                 </span>
+              ) : editing ? (
+                backGoal && (
+                  <Button
+                    variant="ghost"
+                    icon={<ArrowLeft className="size-4" />}
+                    onClick={() => pickGoal(backGoal)}
+                    disabled={pages.saving}
+                  >
+                    {t('pages.back')}
+                  </Button>
+                )
               ) : (
                 <span className="flex shrink-0 gap-1">
                   <Button variant="ghost" onClick={clear} disabled={running}>
@@ -540,7 +601,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         }
         notice={
           <>
-            {kinds.length > 1 && goal && !editing && (
+            {goal && !editing && kinds.filter((kind) => touches(goal, kind)).length > 1 && (
               <div className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-2">
                 <span className="shrink-0 text-[13px] text-text-soft">{t('filter.label')}</span>
                 <div className="w-fit max-w-full min-w-0">
@@ -561,15 +622,24 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 </div>
               </div>
             )}
-            {notices.length > 0 && (
+            {(notices.length > 0 || queue.canRestore) && (
               <div
                 role="status"
                 className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-sidebar py-1 pr-3 pl-5"
               >
-                <p className="m-0 min-w-0 text-[14px] text-pretty text-text">{notices.join(' ')}</p>
-                <IconButton label={t('files.dismiss')} onClick={queue.dismissNotice}>
-                  <X />
-                </IconButton>
+                <p className="m-0 min-w-0 text-[14px] text-pretty text-text">
+                  {[queue.canRestore && t('files.cleared'), ...notices].filter(Boolean).join(' ')}
+                </p>
+                <span className="flex shrink-0 items-center gap-1">
+                  {queue.canRestore && (
+                    <Button variant="ghost" onClick={restore}>
+                      {t('action.undo')}
+                    </Button>
+                  )}
+                  <IconButton label={t('files.dismiss')} onClick={dismiss}>
+                    <X />
+                  </IconButton>
+                </span>
               </div>
             )}
           </>
@@ -580,6 +650,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               goals={goals}
               goal={goal}
               counts={counts}
+              rest={
+                rest ? { image: left('image'), pdf: left('pdf'), text: left('text') } : undefined
+              }
               settings={settings}
               folder={folder}
               join={{
@@ -661,8 +734,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       </AppLayout>
       <DiscardDialog
         name={pending && edited ? edited.name : null}
+        closes={pending?.closes}
         onKeep={() => setPending(null)}
-        onDiscard={() => pending?.()}
+        onDiscard={() => pending?.action()}
       />
     </>
   )

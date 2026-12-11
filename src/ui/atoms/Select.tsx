@@ -19,7 +19,7 @@ export const Select = <T extends string>({
   <RadixSelect.Root value={value} onValueChange={(next) => onValueChange(next as T)}>
     <RadixSelect.Trigger
       aria-label={label}
-      className="inline-flex h-8 w-full min-w-36 items-center justify-between gap-2 rounded-control border border-line-strong bg-canvas pr-2 pl-3 text-[14px] text-text hover:bg-subtle"
+      className="inline-flex h-8 w-full min-w-36 items-center justify-between gap-2 rounded-control border border-field bg-canvas pr-2 pl-3 text-[14px] text-text hover:bg-subtle"
     >
       <RadixSelect.Value />
       <RadixSelect.Icon>

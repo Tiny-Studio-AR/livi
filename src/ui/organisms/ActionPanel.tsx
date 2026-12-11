@@ -73,19 +73,27 @@ export const ActionPanel = ({
         </div>
       ) : finished?.onReveal ? (
         <div className="flex flex-col gap-2">
-          <Button variant="primary" size="lg" onClick={finished.onReveal}>
-            {t('files.reveal')}
-          </Button>
           {finished.onContinue ? (
-            <Tooltip content={t('result.continue.hint')}>
-              <Button size="lg" onClick={finished.onContinue}>
-                {t('result.continue')}
+            <>
+              <Button variant="primary" size="lg" onClick={finished.onReveal}>
+                {t('files.reveal')}
               </Button>
-            </Tooltip>
+              <Tooltip content={t('result.continue.hint')}>
+                <Button size="lg" onClick={finished.onContinue}>
+                  {t('result.continue')}
+                </Button>
+              </Tooltip>
+            </>
           ) : (
-            <Button size="lg" onClick={onRun} disabled={disabled}>
-              {runLabel}
-            </Button>
+            <>
+              {/* Quedó algo por hacer: eso va primero. */}
+              <Button variant="primary" size="lg" onClick={onRun} disabled={disabled}>
+                {runLabel}
+              </Button>
+              <Button size="lg" onClick={finished.onReveal}>
+                {t('files.reveal')}
+              </Button>
+            </>
           )}
         </div>
       ) : (

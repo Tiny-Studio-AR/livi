@@ -11,6 +11,8 @@ export const useFileQueue = () => {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [skipped, setSkipped] = useState<string[]>([])
   const [repeated, setRepeated] = useState<string[]>([])
+  // La lista que se vació recién: se puede volver a traer hasta que entre otra cosa.
+  const [cleared, setCleared] = useState<FileEntry[]>([])
   const latest = useRef(files)
   latest.current = files
   const [running, setRunning] = useState(false)
@@ -42,21 +44,19 @@ export const useFileQueue = () => {
     }
   }, [])
 
-  /** Suma archivos a la lista. Con archivos nuevos, los resultados de la tarea anterior
-   * dejan de contar y se puede volver a empezar; con `keep` se conservan. */
-  const add = useCallback(async (paths: string[], keep = false) => {
+  /** Suma archivos a la lista. Los que ya tienen resultado lo conservan. */
+  const add = useCallback(async (paths: string[]) => {
     if (!paths.length) return
     const result = await inspectFiles(paths)
     const known = new Set(latest.current.map((file) => file.path))
     setSkipped(result.skipped)
     setRepeated(result.files.filter((file) => known.has(file.path)).map((file) => file.name))
     if (result.files.every((file) => known.has(file.path))) return
-    const fresh = !keep && !busy.current
-    if (fresh) setCancelled(false)
+    setCleared([])
+    if (!busy.current) setCancelled(false)
     setFiles((current) => {
       const known = new Set(current.map((file) => file.path))
-      const before = fresh ? current.map((file) => ({ ...file, ...blank })) : current
-      return [...before, ...result.files.filter((file) => !known.has(file.path))]
+      return [...current, ...result.files.filter((file) => !known.has(file.path))]
     })
   }, [])
 
@@ -64,14 +64,22 @@ export const useFileQueue = () => {
     setFiles((current) => current.filter((file) => file.path !== path))
   }, [])
 
+  /** Vacía la lista. Lo que había se guarda aparte por si fue sin querer. */
   const clear = useCallback(() => {
+    setCleared(latest.current.map((file) => ({ ...file, ...blank })))
     setFiles([])
     setSkipped([])
     setRepeated([])
     setCancelled(false)
   }, [])
 
+  const restore = useCallback(() => {
+    setFiles(cleared)
+    setCleared([])
+  }, [cleared])
+
   const dismissNotice = useCallback(() => {
+    setCleared([])
     setSkipped([])
     setRepeated([])
   }, [])
@@ -80,6 +88,7 @@ export const useFileQueue = () => {
   const replace = useCallback(
     async (paths: string[]) => {
       setFiles([])
+      setCleared([])
       setCancelled(false)
       await add(paths)
     },
@@ -172,6 +181,8 @@ export const useFileQueue = () => {
     files,
     skipped,
     repeated,
+    canRestore: cleared.length > 0,
+    restore,
     running,
     cancelled: cancelled && !running,
     progress: { done, total },

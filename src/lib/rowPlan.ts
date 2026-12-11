@@ -38,6 +38,10 @@ export const rowPlan = (
       }
       if (format === own) return sized(t('plan.shrink.keeps'))
       if (format === kept) return sized(t('plan.shrink.image', formatLabel(format)))
+      // Sin formato propio que conservar, la otra salida es el que lo reemplaza.
+      if (!own) {
+        return sized(t('plan.shrink.either', { a: formatLabel(format), b: formatLabel(kept) }))
+      }
       return sized(t('plan.shrink.lighter', formatLabel(format)))
     }
     case 'join':

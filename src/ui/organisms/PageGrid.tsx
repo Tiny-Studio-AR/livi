@@ -41,6 +41,7 @@ const ratioOf = (size?: PageSize) => (size ? size.width / size.height : 0.75)
 
 const SortablePage = ({
   item,
+  place,
   size,
   thumb,
   selected,
@@ -51,6 +52,8 @@ const SortablePage = ({
   onToggle,
 }: {
   item: PageItem
+  /** El lugar que le toca en el PDF nuevo. Una página sacada no tiene. */
+  place?: number
   size?: PageSize
   thumb?: string
   selected: boolean
@@ -67,7 +70,8 @@ const SortablePage = ({
   const visible = useCallback(() => onNeed(index), [onNeed, index])
   return (
     <PageTile
-      number={item.index + 1}
+      number={place ?? index + 1}
+      was={place !== undefined && place !== index + 1 ? index + 1 : undefined}
       thumb={thumb}
       ratio={ratioOf(size)}
       rotate={item.rotate}
@@ -115,6 +119,9 @@ export const PageGrid = ({
     })
   }
 
+  const places = new Map(
+    items.filter((item) => !item.removed).map((item, at) => [item.id, at + 1] as const),
+  )
   const position = items.findIndex((item) => item.id === viewing)
   const viewed = position >= 0 ? items[position] : null
   const previous = items[position - 1]
@@ -139,6 +146,7 @@ export const PageGrid = ({
               <SortablePage
                 key={item.id}
                 item={item}
+                place={places.get(item.id)}
                 size={sizes[item.index]}
                 thumb={thumbs[item.index]}
                 selected={selected.includes(item.id)}

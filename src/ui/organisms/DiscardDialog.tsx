@@ -5,13 +5,15 @@ import { Button } from '@/ui/atoms'
 type DiscardDialogProps = {
   /** El PDF con páginas cambiadas y sin guardar; sin nombre, está cerrado. */
   name: string | null
+  /** Descartar también cierra la ventana: el botón lo dice. */
+  closes?: boolean
   onKeep: () => void
   onDiscard: () => void
 }
 
 /** Antes de perder lo hecho en Páginas: vaciar la lista, quitar el PDF, pasar a otro o
  * cerrar la ventana. Lo que se destaca es seguir editando: descartar no tiene vuelta. */
-export const DiscardDialog = ({ name, onKeep, onDiscard }: DiscardDialogProps) => {
+export const DiscardDialog = ({ name, closes, onKeep, onDiscard }: DiscardDialogProps) => {
   const t = useT()
   return (
     <AlertDialog.Root open={name !== null} onOpenChange={(open) => !open && onKeep()}>
@@ -26,7 +28,7 @@ export const DiscardDialog = ({ name, onKeep, onDiscard }: DiscardDialogProps) =
           </AlertDialog.Description>
           <div className="flex justify-end gap-2">
             <AlertDialog.Action asChild>
-              <Button onClick={onDiscard}>{t('discard.confirm')}</Button>
+              <Button onClick={onDiscard}>{t(closes ? 'discard.close' : 'discard.confirm')}</Button>
             </AlertDialog.Action>
             <AlertDialog.Cancel asChild>
               <Button variant="primary">{t('discard.keep')}</Button>

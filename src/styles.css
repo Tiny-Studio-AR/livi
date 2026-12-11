@@ -18,6 +18,8 @@
   --color-subtle: #ededea;
   --color-line: #e6e6e2;
   --color-line-strong: #d6d6d2;
+  /* El borde de lo que se completa: tiene que verse solo, sin depender del fondo. */
+  --color-field: #8c8c90;
   --color-text: #16161d;
   --color-text-soft: #4a4a50;
   --color-text-muted: #6e6e72;
@@ -38,6 +40,7 @@
   --color-subtle: #2a2a31;
   --color-line: #2a2a31;
   --color-line-strong: #3a3a43;
+  --color-field: #70707a;
   --color-text: #ededf0;
   --color-text-soft: #b8b8c0;
   --color-text-muted: #85858e;

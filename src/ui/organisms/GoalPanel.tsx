@@ -22,6 +22,11 @@ import { ChoiceList, Select, Slider, TextField } from '@/ui/atoms'
 import { PixelField } from '@/ui/molecules'
 import { ActionPanel, type ActionResult } from './ActionPanel'
 
+/** El alto de ventana hasta el que las opciones guardan su explicación: las del tercer
+ * paso antes, para que entren sin correr la columna en la ventana de siempre. */
+const GOAL_FOLDS = 680
+const STEP_FOLDS = 760
+
 /** "2 imágenes y 1 PDF": los archivos que el objetivo va a tocar. */
 const naming = (goal: Goal, counts: Counts, t: Translate) => {
   const parts = fileKinds
@@ -98,6 +103,8 @@ type GoalPanelProps = {
   goals: Goal[]
   goal: Goal
   counts: Counts
+  /** Lo que quedó sin hacer de una tarea anterior: el botón cuenta solo eso. */
+  rest?: Counts
   settings: Settings
   /** El nombre de la carpeta donde va todo lo nuevo, si se eligió una en Configuración. */
   folder?: string
@@ -120,6 +127,7 @@ export const GoalPanel = ({
   goals,
   goal,
   counts,
+  rest,
   settings,
   folder,
   join,
@@ -141,7 +149,7 @@ export const GoalPanel = ({
       ? t(`goal.${goal}`)
       : goal === 'join' && alone
         ? t('run.join.one')
-        : t(`run.${goal}`, naming(goal, counts, t))
+        : t(`run.${goal}`, naming(goal, rest ?? counts, t))
   const { custom } = settings
   const setCustom = (next: Partial<Settings['custom']>) =>
     onSettings({ ...settings, custom: { ...custom, ...next } })
@@ -156,7 +164,7 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={mixed ? t('field.images') : undefined}>
                 <ChoiceList
-                  dense
+                  dense={STEP_FOLDS}
                   label={t('field.images')}
                   value={settings.preset}
                   options={presets.map((preset) => ({
@@ -187,19 +195,28 @@ export const GoalPanel = ({
                       </Field>
                       {/* PNG no pierde calidad: no hay nada que regular. */}
                       <Field label={t('custom.quality')}>
-                        <div className="flex items-center gap-3">
-                          <Slider
-                            label={t('custom.quality')}
-                            value={custom.quality}
-                            min={qualityRange.min}
-                            max={qualityRange.max}
-                            step={5}
-                            disabled={custom.format === 'png'}
-                            onValueChange={(quality) => setCustom({ quality })}
-                          />
-                          <span className="w-7 shrink-0 text-right text-[13px] text-text tabular-nums">
-                            {custom.format === 'png' ? 100 : custom.quality}
-                          </span>
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-3">
+                            <Slider
+                              label={t('custom.quality')}
+                              value={custom.quality}
+                              min={qualityRange.min}
+                              max={qualityRange.max}
+                              step={5}
+                              disabled={custom.format === 'png'}
+                              onValueChange={(quality) => setCustom({ quality })}
+                            />
+                            <span className="w-7 shrink-0 text-right text-[13px] text-text tabular-nums">
+                              {custom.format === 'png' ? 100 : custom.quality}
+                            </span>
+                          </div>
+                          <div
+                            aria-hidden
+                            className="flex justify-between pr-10 text-[13px] text-text-muted"
+                          >
+                            <span>{t('custom.quality.low')}</span>
+                            <span>{t('custom.quality.high')}</span>
+                          </div>
                         </div>
                       </Field>
                       <Field label={t('custom.side')}>
@@ -219,7 +236,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={mixed ? t('field.pdf') : undefined}>
                 <ChoiceList
-                  dense
+                  dense={STEP_FOLDS}
                   label={t('field.pdf')}
                   value={settings.level}
                   options={levels.map((level) => ({
@@ -257,7 +274,7 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={t('field.imagesTo')}>
                 <ChoiceList
-                  dense
+                  dense={STEP_FOLDS}
                   label={t('field.imagesTo')}
                   value={settings.format}
                   options={imageTargets.map((format) => ({
@@ -272,7 +289,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={t('field.pdfTo')}>
                 <ChoiceList
-                  dense
+                  dense={STEP_FOLDS}
                   label={t('field.pdfTo')}
                   value={settings.pdfTo}
                   options={pdfTargets.map((to) => ({
@@ -290,7 +307,7 @@ export const GoalPanel = ({
         return (
           <Group>
             <ChoiceList
-              dense
+              dense={STEP_FOLDS}
               label={t('step.resize')}
               value={String(settings.side)}
               options={[...sides, 'custom' as const].map((side) => ({
@@ -337,7 +354,7 @@ export const GoalPanel = ({
       >
         <Step number={2} title={t('step.goal')}>
           <ChoiceList
-            dense
+            dense={GOAL_FOLDS}
             label={t('step.goal')}
             value={goal}
             options={goals.map((option) => ({

@@ -40,6 +40,8 @@ export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => 
   const lastPicked = useRef<string | null>(null)
   // Cómo estaban las páginas antes de cada cambio, para deshacer de a uno.
   const [history, setHistory] = useState<PageItem[][]>([])
+  // Lo deshecho, para poder rehacerlo mientras no se cambie otra cosa.
+  const [undone, setUndone] = useState<PageItem[][]>([])
   const [result, setResult] = useState<EditedPdf | { error: JobError } | null>(null)
   // El PDF que está a la vista: un guardado que termina tarde no pisa a otro.
   const current = useRef(path)
@@ -55,6 +57,7 @@ export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => 
     setResult(null)
     setSelected([])
     setHistory([])
+    setUndone([])
     lastPicked.current = null
     if (!path) return
     const session: Loader = { path, wanted: new Set(), asked: new Set(), urls: [], busy: false }
@@ -108,6 +111,7 @@ export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => 
   const change = (next: SetStateAction<PageItem[]>) => {
     setResult(null)
     setHistory((past) => [...past, items].slice(-HISTORY))
+    setUndone([])
     setItems(next)
   }
 
@@ -116,7 +120,17 @@ export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => 
     if (!before) return
     setResult(null)
     setHistory((past) => past.slice(0, -1))
+    setUndone((later) => [...later, items])
     setItems(before)
+  }
+
+  const redo = () => {
+    const after = undone[undone.length - 1]
+    if (!after) return
+    setResult(null)
+    setUndone((later) => later.slice(0, -1))
+    setHistory((past) => [...past, items].slice(-HISTORY))
+    setItems(after)
   }
 
   const turn = (id: string) =>
@@ -233,6 +247,8 @@ export const usePdfPages = (path: string | null, suffix: string, dest: Dest) => 
     unselect,
     undo,
     canUndo: history.length > 0,
+    redo,
+    canRedo: undone.length > 0,
     turnSelected,
     removeSelected,
     turn,

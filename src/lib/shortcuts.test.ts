@@ -18,7 +18,9 @@ test('los atajos de siempre hacen lo de siempre', () => {
   assert.equal(shortcutOf(press('Delete'), false), 'remove')
   assert.equal(shortcutOf(press('z', true), false), 'undo')
   assert.equal(shortcutOf(press('Enter'), false), null)
-  assert.equal(shortcutOf(press('z', true, { shiftKey: true }), false), null)
+  assert.equal(shortcutOf(press('z', true, { shiftKey: true }), false), 'redo')
+  assert.equal(shortcutOf(press('y', true), false), 'redo')
+  assert.equal(shortcutOf(press('a', true, { shiftKey: true }), false), null)
 })
 
 test('escribiendo un nombre, pegar, borrar y deshacer son del campo', () => {
