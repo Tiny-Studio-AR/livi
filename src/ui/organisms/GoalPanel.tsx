@@ -26,6 +26,9 @@ import { ActionPanel, type ActionResult } from './ActionPanel'
  * paso antes, para que entren sin correr la columna en la ventana de siempre. */
 const GOAL_FOLDS = 680
 const STEP_FOLDS = 760
+/** Con imágenes y PDF a la vez hay dos grupos de opciones: las explicaciones de lo no
+ * elegido van siempre al globito, para que todo entre sin correr la columna. */
+const ALWAYS = 100_000
 
 /** "2 imágenes y 1 PDF": los archivos que el objetivo va a tocar. */
 const naming = (goal: Goal, counts: Counts, t: Translate) => {
@@ -155,6 +158,8 @@ export const GoalPanel = ({
     onSettings({ ...settings, custom: { ...custom, ...next } })
   // Con imágenes y PDF a la vez, cada grupo dice de quién son sus opciones.
   const mixed = counts.image > 0 && counts.pdf > 0
+  const stepFolds = mixed ? ALWAYS : STEP_FOLDS
+  const goalFolds = mixed ? ALWAYS : GOAL_FOLDS
 
   const how = (): ReactNode => {
     switch (goal) {
@@ -164,7 +169,7 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={mixed ? t('field.images') : undefined}>
                 <ChoiceList
-                  dense={STEP_FOLDS}
+                  dense={stepFolds}
                   label={t('field.images')}
                   value={settings.preset}
                   options={presets.map((preset) => ({
@@ -236,7 +241,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={mixed ? t('field.pdf') : undefined}>
                 <ChoiceList
-                  dense={STEP_FOLDS}
+                  dense={stepFolds}
                   label={t('field.pdf')}
                   value={settings.level}
                   options={levels.map((level) => ({
@@ -274,7 +279,7 @@ export const GoalPanel = ({
             {counts.image > 0 && (
               <Group label={t('field.imagesTo')}>
                 <ChoiceList
-                  dense={STEP_FOLDS}
+                  dense={stepFolds}
                   label={t('field.imagesTo')}
                   value={settings.format}
                   options={imageTargets.map((format) => ({
@@ -289,7 +294,7 @@ export const GoalPanel = ({
             {counts.pdf > 0 && (
               <Group label={t('field.pdfTo')}>
                 <ChoiceList
-                  dense={STEP_FOLDS}
+                  dense={stepFolds}
                   label={t('field.pdfTo')}
                   value={settings.pdfTo}
                   options={pdfTargets.map((to) => ({
@@ -307,7 +312,7 @@ export const GoalPanel = ({
         return (
           <Group>
             <ChoiceList
-              dense={STEP_FOLDS}
+              dense={stepFolds}
               label={t('step.resize')}
               value={String(settings.side)}
               options={[...sides, 'custom' as const].map((side) => ({
@@ -354,7 +359,7 @@ export const GoalPanel = ({
       >
         <Step number={2} title={t('step.goal')}>
           <ChoiceList
-            dense={GOAL_FOLDS}
+            dense={goalFolds}
             label={t('step.goal')}
             value={goal}
             options={goals.map((option) => ({

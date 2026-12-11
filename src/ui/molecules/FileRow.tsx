@@ -110,8 +110,7 @@ export const FileRow = ({
       style={drag?.style}
       {...drag?.row}
       className={cn(
-        // En una ventana muy ancha la fila no se estira: el nombre y su peso quedan cerca.
-        'group relative flex min-h-12 items-center gap-3 border-b border-line bg-canvas py-2 pr-[max(1.25rem,calc(100%-64rem))] pl-5',
+        'group relative flex min-h-12 items-center gap-3 border-b border-line bg-canvas py-2 pr-5 pl-5',
         drag?.dragging && 'z-10 shadow-float',
       )}
     >
