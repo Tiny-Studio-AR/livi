@@ -117,8 +117,22 @@ checking for updates. See the [privacy policy](PRIVACY.md) and
 
 ## Install
 
-Livi is coming to Microsoft Store and to
-[Releases](https://github.com/Tiny-Studio-AR/livi/releases).
+<a href="https://apps.microsoft.com/detail/9N1MKNQWK5LB"><img src="https://get.microsoft.com/images/en%20dark.svg" alt="Get it from Microsoft Store" height="56"></a>
+
+- **Microsoft Store (recommended).** Installs without warnings and updates
+  itself.
+- **Installer from GitHub.** Download `Livi_x.y.z_x64-setup.exe` from
+  [Releases](https://github.com/Tiny-Studio-AR/livi/releases/latest). It is not
+  signed, so Windows may warn the first time: choose **More info** and then
+  **Run anyway**. Livi checks for new versions when it opens and asks before
+  updating.
+
+Each release publishes a `SHA256SUMS.txt`. To check that the installer is the
+original, compare its value with what PowerShell gives:
+
+```powershell
+Get-FileHash .\Livi_0.1.0_x64-setup.exe
+```
 
 ### Minimum requirements
 

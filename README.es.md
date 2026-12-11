@@ -118,8 +118,21 @@ GitHub para buscar actualizaciones. Ver la
 
 ## Instalar
 
-Livi va a estar en Microsoft Store y en
-[Releases](https://github.com/Tiny-Studio-AR/livi/releases).
+<a href="https://apps.microsoft.com/detail/9N1MKNQWK5LB"><img src="https://get.microsoft.com/images/es%20dark.svg" alt="Descargar desde Microsoft Store" height="56"></a>
+
+- **Microsoft Store (recomendada).** Se instala sin avisos y se actualiza sola.
+- **Instalador de GitHub.** Bajá `Livi_x.y.z_x64-setup.exe` desde
+  [Releases](https://github.com/Tiny-Studio-AR/livi/releases/latest). No está
+  firmado, así que Windows puede avisar la primera vez: tocá **Más
+  información** y después **Ejecutar de todas formas**. Livi busca versiones
+  nuevas al abrirse y pregunta antes de actualizar.
+
+Cada versión publica un `SHA256SUMS.txt`. Para comprobar que el instalador es
+el original, compará su valor con el que da PowerShell:
+
+```powershell
+Get-FileHash .\Livi_0.1.0_x64-setup.exe
+```
 
 ### Requisitos mínimos
 
