@@ -3,6 +3,7 @@
 //! columnas salen como texto corrido; un PDF escaneado no tiene texto que leer.
 
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use lopdf::content::Content;
 use lopdf::{Document, Encoding, Object};
@@ -11,6 +12,9 @@ use crate::jobs::JobError;
 
 /// Tope de contenido descomprimido por página, contra archivos armados para colgar la app.
 const PAGE_LIMIT: usize = 64 * 1024 * 1024;
+
+/// Tope de anchos por fuente: un PDF armado para eso no puede llenar la memoria.
+const MAX_WIDTHS: usize = 65_536;
 
 #[derive(Clone, Copy)]
 struct Matrix([f32; 6]);
@@ -160,16 +164,22 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
             let mut index = 0;
             while index + 1 < list.len() {
                 let first = number(resolve(document, &list[index])) as u32;
+                if widths.len() >= MAX_WIDTHS {
+                    break;
+                }
                 match resolve(document, &list[index + 1]) {
                     Object::Array(run) => {
-                        for (offset, width) in run.iter().enumerate() {
-                            widths.insert(first + offset as u32, number(resolve(document, width)));
+                        for (offset, width) in run.iter().take(MAX_WIDTHS).enumerate() {
+                            let code = first.saturating_add(offset as u32);
+                            widths.insert(code, number(resolve(document, width)));
                         }
                         index += 2;
                     }
                     last if index + 2 < list.len() => {
                         let width = number(resolve(document, &list[index + 2]));
-                        for code in first..=(number(last) as u32).min(first + 65_535) {
+                        let last =
+                            (number(last) as u32).min(first.saturating_add(MAX_WIDTHS as u32));
+                        for code in first..=last {
                             widths.insert(code, width);
                         }
                         index += 3;
@@ -194,9 +204,9 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
             .map(|o| resolve(document, o))
             .and_then(Object::as_array)
         {
-            for (offset, width) in list.iter().enumerate() {
+            for (offset, width) in list.iter().take(MAX_WIDTHS).enumerate() {
                 widths.insert(
-                    first + offset as u32,
+                    first.saturating_add(offset as u32),
                     number(resolve(document, width)) * scale,
                 );
             }
@@ -210,12 +220,26 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
     }
 }
 
-fn page_pieces(document: &Document, page: lopdf::ObjectId) -> Vec<Piece> {
-    let fonts: BTreeMap<Vec<u8>, Font> = document
+/// Fuentes ya leídas, por su diccionario: las comparten muchas páginas.
+type FontCache<'a> = HashMap<*const lopdf::Dictionary, Rc<Font<'a>>>;
+
+fn page_pieces<'a>(
+    document: &'a Document,
+    page: lopdf::ObjectId,
+    cache: &mut FontCache<'a>,
+) -> Vec<Piece> {
+    let fonts: BTreeMap<Vec<u8>, Rc<Font>> = document
         .get_page_fonts(page)
         .unwrap_or_default()
         .into_iter()
-        .map(|(name, font)| (name, font_of(document, font)))
+        .map(|(name, font)| {
+            let key = font as *const lopdf::Dictionary;
+            let read = cache
+                .entry(key)
+                .or_insert_with(|| Rc::new(font_of(document, font)))
+                .clone();
+            (name, read)
+        })
         .collect();
     let Ok(data) = document.get_page_content_with_limit(page, PAGE_LIMIT) else {
         return Vec::new();
@@ -285,7 +309,8 @@ fn page_pieces(document: &Document, page: lopdf::ObjectId) -> Vec<Piece> {
                 font = operands
                     .first()
                     .and_then(|name| name.as_name().ok())
-                    .and_then(|name| fonts.get(name));
+                    .and_then(|name| fonts.get(name))
+                    .map(Rc::as_ref);
                 font_size = operands.get(1).map(number).unwrap_or(0.0);
             }
             "Tc" => char_space = operands.first().map(number).unwrap_or(0.0),
@@ -471,10 +496,10 @@ fn shape(text: &str) -> String {
 
 fn bullet(text: &str) -> Option<&str> {
     for mark in ['•', '●', '▪', '◦', '–', '-', '*', '·'] {
-        if let Some(rest) = text.strip_prefix(mark) {
-            if rest.starts_with(' ') || mark != '-' {
-                return Some(rest.trim_start());
-            }
+        if let Some(rest) = text.strip_prefix(mark)
+            && (rest.starts_with(' ') || mark != '-')
+        {
+            return Some(rest.trim_start());
         }
     }
     None
@@ -616,10 +641,11 @@ pub fn pdf_to_markdown(bytes: &[u8]) -> Result<String, JobError> {
     if document.is_encrypted() && document.decrypt("").is_err() {
         return Err(JobError::Locked);
     }
+    let mut cache = FontCache::new();
     let pages: Vec<Vec<Line>> = document
         .get_pages()
         .into_values()
-        .map(|page| lines_of(page_pieces(&document, page)))
+        .map(|page| lines_of(page_pieces(&document, page, &mut cache)))
         .collect();
     if pages.iter().all(Vec::is_empty) {
         return Err(JobError::NoText);

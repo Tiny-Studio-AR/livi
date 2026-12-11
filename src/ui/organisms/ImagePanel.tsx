@@ -3,6 +3,7 @@ import { useT, type Translate } from '@/lib/i18n'
 import {
   formatLabel,
   formats,
+  makesPdf,
   imageActions,
   optionsFor,
   resizeSides,
@@ -51,7 +52,7 @@ export const ImagePanel = ({
   return (
     <ActionPanel
       label={t('action.label')}
-      summary={describe(optionsFor(choice), t)}
+      summary={makesPdf(choice) ? t('describe.pdf') : describe(optionsFor(choice), t)}
       runLabel={t(`action.run.${choice.action}`, images)}
       running={running}
       progress={progress}

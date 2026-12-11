@@ -65,13 +65,22 @@ fn number(document: &Document, object: &Object) -> i64 {
         Object::Reference(id) => document.get_object(*id).ok(),
         other => Some(other),
     };
-    resolved.and_then(|o| o.as_i64().ok()).unwrap_or(0)
+    // Algunos programas guardan la rotación con decimales (90.0).
+    resolved
+        .and_then(|o| o.as_float().ok())
+        .map(|value| value.round() as i64)
+        .unwrap_or(0)
 }
 
 /// Rota todas las páginas, sumando a la rotación que ya tengan.
 pub fn rotate(bytes: &[u8], turn: Turn) -> Result<Vec<u8>, JobError> {
     let mut document = load(bytes)?;
+    let mut seen = std::collections::HashSet::new();
     for page in document.get_pages().into_values() {
+        // Una página listada dos veces se gira una sola vez.
+        if !seen.insert(page) {
+            continue;
+        }
         let current = inherited(&document, page, b"Rotate")
             .map(|value| number(&document, &value))
             .unwrap_or(0);
@@ -85,18 +94,28 @@ pub fn rotate(bytes: &[u8], turn: Turn) -> Result<Vec<u8>, JobError> {
     save(document)
 }
 
-/// Un PDF por página, en orden.
-pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, JobError> {
+/// Un PDF por página, en orden. Cada parte se entrega apenas está lista, para no
+/// tener todas en memoria. Devuelve cuántas páginas tenía.
+pub fn split_each(
+    bytes: &[u8],
+    mut part: impl FnMut(usize, usize, Vec<u8>) -> Result<(), JobError>,
+) -> Result<usize, JobError> {
     let document = load(bytes)?;
-    let total = document.get_pages().len() as u32;
-    (1..=total)
-        .map(|keep| {
-            let mut single = document.clone();
-            let others: Vec<u32> = (1..=total).filter(|n| *n != keep).collect();
-            single.delete_pages(&others);
-            save(single)
-        })
-        .collect()
+    let total = document.get_pages().len();
+    if total < 2 {
+        return Ok(total);
+    }
+    for index in 0..total {
+        let single = rebuild(
+            &document,
+            &[PageEdit {
+                index: index as u32,
+                rotate: 0,
+            }],
+        )?;
+        part(index, total, single)?;
+    }
+    Ok(total)
 }
 
 /// Copia a la página lo que heredaba de sus padres, para poder moverla de nodo.
@@ -125,9 +144,18 @@ pub struct PageEdit {
 }
 
 /// Arma un PDF con las páginas elegidas, en ese orden y con su giro.
-/// Las que no aparecen quedan afuera.
-pub fn edit(bytes: &[u8], pages: &[PageEdit]) -> Result<Vec<u8>, JobError> {
-    let mut document = load(bytes)?;
+/// Las que no aparecen quedan afuera. `total` es cuántas páginas vio la
+/// pantalla: si el motor cuenta otra cosa, el PDF está roto y no se toca.
+pub fn edit(bytes: &[u8], pages: &[PageEdit], total: usize) -> Result<Vec<u8>, JobError> {
+    let document = load(bytes)?;
+    if document.get_pages().len() != total {
+        return Err(JobError::Decode);
+    }
+    rebuild(&document, pages)
+}
+
+fn rebuild(source: &Document, pages: &[PageEdit]) -> Result<Vec<u8>, JobError> {
+    let mut document = source.clone();
     let originals: Vec<ObjectId> = document.get_pages().into_values().collect();
     if pages.is_empty() {
         return Err(JobError::Encode);
@@ -160,8 +188,36 @@ pub fn edit(bytes: &[u8], pages: &[PageEdit]) -> Result<Vec<u8>, JobError> {
     node.set("Count", kids.len() as i64);
     node.set("Kids", kids);
     document.objects.insert(pages_id, Object::Dictionary(node));
+    // Lo que se saca se va del archivo de verdad: marcadores, estructura o
+    // formularios no pueden seguir apuntando a una página quitada.
+    let removed: Vec<ObjectId> = originals
+        .iter()
+        .filter(|id| !used.contains(*id))
+        .copied()
+        .collect();
+    let had_annotations = removed.iter().any(|id| {
+        document
+            .get_dictionary(*id)
+            .is_ok_and(|page| page.has(b"Annots"))
+    });
+    let old_nodes: Vec<ObjectId> = document
+        .objects
+        .iter()
+        .filter(|(id, object)| **id != pages_id && object.type_name().ok() == Some(b"Pages"))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in removed.iter().chain(&old_nodes) {
+        document.objects.insert(*id, Object::Null);
+    }
     let catalog = document.catalog_mut().map_err(|_| JobError::Decode)?;
     catalog.set("Pages", pages_id);
+    if !removed.is_empty() {
+        catalog.remove(b"StructTreeRoot");
+        catalog.remove(b"MarkInfo");
+        if had_annotations {
+            catalog.remove(b"AcroForm");
+        }
+    }
     save(document)
 }
 
@@ -310,6 +366,62 @@ pub mod tests {
         }
     }
 
+    fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, JobError> {
+        let mut parts = Vec::new();
+        split_each(bytes, |_, _, part| {
+            parts.push(part);
+            Ok(())
+        })?;
+        Ok(parts)
+    }
+
+    #[test]
+    fn removed_pages_leave_the_file_even_with_bookmarks() {
+        let mut document = Document::load_mem(&sample(3)).unwrap();
+        let pages: Vec<_> = document.get_pages().into_values().collect();
+        // Un marcador que apunta a la página 2, la que se va a sacar.
+        let outline = document.add_object(lopdf::dictionary! {
+            "Title" => Object::string_literal("Secreto"),
+            "Dest" => vec![Object::Reference(pages[1]), "Fit".into()],
+        });
+        let outlines = document.add_object(lopdf::dictionary! {
+            "Type" => "Outlines", "First" => outline, "Last" => outline, "Count" => 1,
+        });
+        document.catalog_mut().unwrap().set("Outlines", outlines);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+
+        let keep = [
+            PageEdit {
+                index: 0,
+                rotate: 0,
+            },
+            PageEdit {
+                index: 2,
+                rotate: 0,
+            },
+        ];
+        let edited = edit(&bytes, &keep, 3).unwrap();
+        assert_eq!(page_texts(&edited), ["1", "3"]);
+        let all_text = Document::load_mem(&edited)
+            .unwrap()
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .filter_map(|s| s.decompressed_content().ok())
+            .any(|content| String::from_utf8_lossy(&content).contains("(2)"));
+        assert!(!all_text, "la página quitada sigue en el archivo");
+    }
+
+    #[test]
+    fn edit_refuses_when_the_page_count_does_not_match() {
+        let keep = [PageEdit {
+            index: 0,
+            rotate: 0,
+        }];
+        assert!(edit(&sample(3), &keep, 4).is_err());
+    }
+
     #[test]
     fn split_gives_one_file_per_page() {
         let parts = split(&sample(3)).unwrap();
@@ -342,7 +454,7 @@ pub mod tests {
                 rotate: 0,
             },
         ];
-        let edited = edit(&sample(3), &edits).unwrap();
+        let edited = edit(&sample(3), &edits, 3).unwrap();
         assert_eq!(page_texts(&edited), ["3", "1"]);
         assert_eq!(rotations(&edited), [90, 0]);
         let document = Document::load_mem(&edited).unwrap();
@@ -353,12 +465,12 @@ pub mod tests {
 
     #[test]
     fn edit_refuses_an_empty_result_or_a_missing_page() {
-        assert!(edit(&sample(2), &[]).is_err());
+        assert!(edit(&sample(2), &[], 2).is_err());
         let missing = [PageEdit {
             index: 5,
             rotate: 0,
         }];
-        assert!(edit(&sample(2), &missing).is_err());
+        assert!(edit(&sample(2), &missing, 2).is_err());
     }
 
     #[test]

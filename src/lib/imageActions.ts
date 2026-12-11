@@ -6,11 +6,14 @@ export type ImageOptions = {
   maxSide: number | null
 }
 
+/** Convertir también puede juntar todas en un PDF. */
+export type ConvertTarget = ImageFormat | 'pdf'
+
 export type CompressPreset = 'whatsapp' | 'mail' | 'web' | 'weight'
 
 export type ImageChoice =
   | { action: 'compress'; preset: CompressPreset }
-  | { action: 'convert'; format: ImageFormat }
+  | { action: 'convert'; format: ConvertTarget }
   | { action: 'resize'; maxSide: number }
 
 export type ImageAction = ImageChoice['action']
@@ -24,7 +27,7 @@ export const compressPresets: Record<CompressPreset, ImageOptions> = {
   weight: { format: null, quality: 80, maxSide: null },
 }
 
-export const formats: ImageFormat[] = ['jpg', 'png', 'webp', 'avif']
+export const formats: ConvertTarget[] = ['jpg', 'png', 'webp', 'avif', 'pdf']
 
 export const resizeSides = [3840, 1920, 1280, 800] as const
 
@@ -39,11 +42,15 @@ export const optionsFor = (choice: ImageChoice): ImageOptions => {
     case 'compress':
       return compressPresets[choice.preset]
     case 'convert':
-      return { format: choice.format, quality: 85, maxSide: null }
+      return { format: choice.format === 'pdf' ? null : choice.format, quality: 85, maxSide: null }
     case 'resize':
       return { format: null, quality: 90, maxSide: choice.maxSide }
   }
 }
 
-export const formatLabel = (format: ImageFormat) =>
+/** Junta todas las imágenes en un solo PDF en vez de convertir cada una. */
+export const makesPdf = (choice: ImageChoice) =>
+  choice.action === 'convert' && choice.format === 'pdf'
+
+export const formatLabel = (format: ConvertTarget) =>
   format === 'webp' ? 'WebP' : format.toUpperCase()

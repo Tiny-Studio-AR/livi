@@ -18,5 +18,5 @@ export const pdfThumbnail = async (path: string, index: number, width: number) =
 }
 
 /** Si falla, rechaza con un código de JobError. */
-export const editPdf = (path: string, pages: PageEdit[]) =>
-  invoke<EditedPdf>('edit_pdf', { path, pages })
+export const editPdf = (path: string, pages: PageEdit[], total: number) =>
+  invoke<EditedPdf>('edit_pdf', { path, pages, total })

@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react'
 import { useT } from '@/lib/i18n'
-import { canRun, pdfActions, pdfTurns, type PdfAction, type PdfChoice } from '@/lib/pdfActions'
+import {
+  canRun,
+  pdfActions,
+  pdfLevels,
+  pdfTargets,
+  pdfTurns,
+  type PdfAction,
+  type PdfChoice,
+} from '@/lib/pdfActions'
 import { Segmented } from '@/ui/atoms'
 import { OptionField } from '@/ui/molecules'
 import { ActionPanel } from './ActionPanel'
@@ -38,7 +46,11 @@ export const PdfPanel = ({
   const summary = status
     ? status.summary
     : ready
-      ? t(`pdf.describe.${choice.action}`)
+      ? t(
+          choice.action === 'convert'
+            ? `pdf.describe.convert.${choice.to}`
+            : `pdf.describe.${choice.action}`,
+        )
       : t('pdf.describe.mergeNeedsTwo')
 
   return (
@@ -72,6 +84,29 @@ export const PdfPanel = ({
                 value={choice.turn}
                 options={pdfTurns.map((turn) => ({ value: turn, label: t(`pdf.turn.${turn}`) }))}
                 onValueChange={(turn) => onChoice({ action: 'rotate', turn })}
+              />
+            </OptionField>
+          )}
+          {choice.action === 'compress' && (
+            <OptionField label={t('pdf.level.label')}>
+              <Segmented
+                label={t('pdf.level.label')}
+                value={choice.level}
+                options={pdfLevels.map((level) => ({
+                  value: level,
+                  label: t(`pdf.level.${level}`),
+                }))}
+                onValueChange={(level) => onChoice({ action: 'compress', level })}
+              />
+            </OptionField>
+          )}
+          {choice.action === 'convert' && (
+            <OptionField label={t('pdf.to.label')}>
+              <Segmented
+                label={t('pdf.to.label')}
+                value={choice.to}
+                options={pdfTargets.map((to) => ({ value: to, label: t(`pdf.to.${to}`) }))}
+                onValueChange={(to) => onChoice({ action: 'convert', to })}
               />
             </OptionField>
           )}

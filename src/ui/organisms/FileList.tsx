@@ -17,8 +17,8 @@ export const FileList = ({ files, locale, locked, onReveal, onRemove }: FileList
     {files.map((file) => {
       const outputPath = file.outputPath
       const after = file.bytesAfter
-      // La diferencia de peso solo dice algo en imágenes.
-      const weighed = file.kind === 'image' && after != null
+      // El motor solo manda el peso nuevo cuando la diferencia dice algo.
+      const weighed = after != null
       const output = outputPath
         ? {
             name: baseName(outputPath),

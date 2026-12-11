@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JobError } from '@/lib/jobs'
 import {
   editPdf,
@@ -20,6 +20,9 @@ export const usePdfPages = (path: string | null) => {
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<EditedPdf | { error: JobError } | null>(null)
+  // El PDF que está a la vista: un guardado que termina tarde no pisa a otro.
+  const current = useRef(path)
+  current.current = path
 
   useEffect(() => {
     if (!path) return
@@ -90,13 +93,14 @@ export const usePdfPages = (path: string | null) => {
   const save = async () => {
     if (!path || !kept.length) return
     setSaving(true)
+    let outcome: EditedPdf | { error: JobError }
     try {
-      setResult(await editPdf(path, kept))
+      outcome = await editPdf(path, kept, sizes.length)
     } catch (error) {
-      setResult({ error: error as JobError })
-    } finally {
-      setSaving(false)
+      outcome = { error: error as JobError }
     }
+    setSaving(false)
+    if (current.current === path) setResult(outcome)
   }
 
   const move: typeof setItems = (next) => {

@@ -16,4 +16,7 @@ export type Inspection = {
 
 export const inspectFiles = (paths: string[]) => invoke<Inspection>('inspect_files', { paths })
 
-export const launchFiles = () => invoke<string[]>('launch_files')
+/** Lo que llegó al abrir: archivos y si vinieron de "Comprimir con Livi". */
+export type Launch = { files: string[]; compress: boolean }
+
+export const launchFiles = () => invoke<Launch>('launch_files')

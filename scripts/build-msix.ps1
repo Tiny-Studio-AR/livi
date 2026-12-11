@@ -1,4 +1,4 @@
-# Arma el paquete MSIX para Microsoft Store.
+﻿# Arma el paquete MSIX para Microsoft Store.
 # Uso: powershell -File scripts/build-msix.ps1 [-Register]
 # Necesita el Windows SDK (makeappx y makepri). La Store firma el paquete al publicarlo.
 # -Register instala la carpeta armada como app de prueba (pide el modo desarrollador de Windows).
@@ -26,6 +26,9 @@ Push-Location $root
 try {
   npm run tauri build -- --no-bundle
   if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+  # La DLL de "Comprimir con Livi" en el menú del Explorador.
+  cargo build --release --manifest-path src-tauri/Cargo.toml -p livi-shell
+  if ($LASTEXITCODE -ne 0) { throw 'livi-shell build failed' }
 } finally {
   Pop-Location
 }
@@ -33,6 +36,7 @@ try {
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $layout | Out-Null
 Copy-Item (Join-Path $tauri 'target\release\livi.exe') $layout
+Copy-Item (Join-Path $tauri 'target\release\livi_shell.dll') $layout
 Copy-Item (Join-Path $tauri 'store\Assets') (Join-Path $layout 'Assets') -Recurse
 Copy-Item (Join-Path $tauri 'store\Strings') (Join-Path $layout 'Strings') -Recurse
 $manifest = (Get-Content (Join-Path $tauri 'store\AppxManifest.xml') -Raw).Replace('{VERSION}', $version)

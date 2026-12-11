@@ -2,6 +2,12 @@
 
 use tauri::ipc::Response;
 
+use crate::images::Format;
+use crate::jobs::JobError;
+
+/// Resolución de PDF a imágenes: nítida en pantalla y para imprimir en casa.
+const EXPORT_DPI: f32 = 150.0;
+
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSize {
@@ -42,6 +48,23 @@ mod platform {
     /// PNG de la página `index` con `width` píxeles de ancho.
     pub fn thumbnail(path: &str, index: u32, width: u32) -> windows::core::Result<Vec<u8>> {
         let document = open(path)?;
+        render(&document, index, width)
+    }
+
+    /// Cada página en PNG, a `dpi` puntos por pulgada.
+    pub fn all_pages(path: &str, dpi: f32) -> windows::core::Result<Vec<Vec<u8>>> {
+        let document = open(path)?;
+        (0..document.PageCount()?)
+            .map(|index| {
+                // El tamaño viene en píxeles de 96 por pulgada.
+                let width = document.GetPage(index)?.Size()?.Width;
+                let pixels = (width / 96.0 * dpi).round().clamp(16.0, 10_000.0) as u32;
+                render(&document, index, pixels)
+            })
+            .collect()
+    }
+
+    fn render(document: &PdfDocument, index: u32, width: u32) -> windows::core::Result<Vec<u8>> {
         let page = document.GetPage(index)?;
         let options = PdfPageRenderOptions::new()?;
         options.SetDestinationWidth(width)?;
@@ -54,6 +77,29 @@ mod platform {
         let mut bytes = vec![0; size as usize];
         reader.ReadBytes(&mut bytes)?;
         Ok(bytes)
+    }
+}
+
+/// PDF a imágenes, una por página. Llama a Windows: correr fuera del hilo de la ventana.
+pub fn render_pages(path: &str, format: Format) -> Result<Vec<Vec<u8>>, JobError> {
+    #[cfg(windows)]
+    {
+        let pages = platform::all_pages(path, EXPORT_DPI).map_err(|_| JobError::Decode)?;
+        if format == Format::Png {
+            return Ok(pages);
+        }
+        pages
+            .iter()
+            .map(|png| {
+                let image = image::load_from_memory(png).map_err(|_| JobError::Decode)?;
+                crate::images::to_jpeg(&image, 88)
+            })
+            .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, format, EXPORT_DPI);
+        Err(JobError::Unsupported)
     }
 }
 

@@ -57,6 +57,36 @@ pub struct Encoded {
     pub same_shape: bool,
 }
 
+/// Imagen derecha según su EXIF y el formato del que vino, si Livi lo escribe.
+pub struct Decoded {
+    pub image: DynamicImage,
+    pub source: Option<Format>,
+    /// La orientación ya venía bien: los bytes del original se pueden reusar.
+    pub upright: bool,
+}
+
+pub fn decode(input: &[u8]) -> Result<Decoded, JobError> {
+    let reader = ImageReader::new(Cursor::new(input))
+        .with_guessed_format()
+        .map_err(|_| JobError::Read)?;
+    let detected = reader.format().ok_or(JobError::Unsupported)?;
+    let source = Format::from_image_format(detected);
+    let mut decoder = reader.into_decoder().map_err(|_| JobError::Unsupported)?;
+    let orientation = decoder.orientation().map_err(|_| JobError::Decode)?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| JobError::Decode)?;
+    image.apply_orientation(orientation);
+    Ok(Decoded {
+        image,
+        source,
+        upright: orientation == image::metadata::Orientation::NoTransforms,
+    })
+}
+
+/// JPG sin transparencia (lo transparente queda blanco).
+pub fn to_jpeg(image: &DynamicImage, quality: u8) -> Result<Vec<u8>, JobError> {
+    encode(image, Format::Jpg, quality)
+}
+
 pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError> {
     let reader = ImageReader::new(Cursor::new(input))
         .with_guessed_format()
@@ -125,7 +155,7 @@ fn encode(image: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, 
 }
 
 /// JPG no tiene transparencia: lo transparente queda blanco, no negro.
-fn flatten(image: &DynamicImage) -> RgbImage {
+pub fn flatten(image: &DynamicImage) -> RgbImage {
     if !image.color().has_alpha() {
         return image.to_rgb8();
     }

@@ -1,0 +1,371 @@
+//! Imágenes a PDF y compresión simple de PDF: se recomprimen las fotos de adentro.
+
+use std::io::{Read, Write};
+
+use flate2::Compression;
+use flate2::write::ZlibEncoder;
+use image::imageops::FilterType;
+use image::{DynamicImage, GenericImageView};
+use lopdf::{Dictionary, Document, Object, Stream, dictionary};
+use serde::Deserialize;
+
+use crate::images::{self, Format};
+use crate::jobs::JobError;
+
+/// Ancho de página A4 en puntos: cada imagen ocupa una página de ese ancho.
+const PAGE_WIDTH: f32 = 595.28;
+
+fn zlib(bytes: &[u8]) -> Result<Vec<u8>, JobError> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(bytes).map_err(|_| JobError::Encode)?;
+    encoder.finish().map_err(|_| JobError::Encode)
+}
+
+/// La imagen lista para ir adentro de un PDF.
+fn image_stream(bytes: &[u8]) -> Result<(Stream, u32, u32), JobError> {
+    let decoded = images::decode(bytes)?;
+    let (width, height) = decoded.image.dimensions();
+    let opaque = !decoded.image.color().has_alpha();
+    let base = dictionary! {
+        "Type" => "XObject",
+        "Subtype" => "Image",
+        "Width" => width as i64,
+        "Height" => height as i64,
+        "BitsPerComponent" => 8,
+    };
+    // Un JPG derecho entra tal cual: sin perder calidad ni sumar peso.
+    let gray = matches!(decoded.image, DynamicImage::ImageLuma8(_));
+    if decoded.source == Some(Format::Jpg) && decoded.upright && opaque {
+        let mut dict = base;
+        dict.set("ColorSpace", if gray { "DeviceGray" } else { "DeviceRGB" });
+        dict.set("Filter", "DCTDecode");
+        let mut stream = Stream::new(dict, bytes.to_vec());
+        stream.allows_compression = false;
+        return Ok((stream, width, height));
+    }
+    // El resto va sin pérdida (capturas, texto): RGB comprimido, sobre blanco.
+    let rgb = images::flatten(&decoded.image);
+    let mut dict = base;
+    dict.set("ColorSpace", "DeviceRGB");
+    dict.set("Filter", "FlateDecode");
+    let mut stream = Stream::new(dict, zlib(rgb.as_raw())?);
+    stream.allows_compression = false;
+    Ok((stream, width, height))
+}
+
+/// Un PDF con una página por imagen, en el orden recibido.
+pub fn images_to_pdf(inputs: &[Vec<u8>]) -> Result<Vec<u8>, JobError> {
+    let mut document = Document::with_version("1.7");
+    let pages_id = document.new_object_id();
+    let mut kids = Vec::new();
+    for bytes in inputs {
+        let (stream, width, height) = image_stream(bytes)?;
+        let image = document.add_object(stream);
+        let page_height = PAGE_WIDTH * height as f32 / width.max(1) as f32;
+        let content = format!("q {PAGE_WIDTH} 0 0 {page_height} 0 0 cm /Im0 Do Q");
+        let contents = document.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        let page = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), PAGE_WIDTH.into(), page_height.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image } },
+            "Contents" => contents,
+        });
+        kids.push(Object::Reference(page));
+    }
+    if kids.is_empty() {
+        return Err(JobError::Read);
+    }
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Count" => kids.len() as i64,
+            "Kids" => kids,
+        }),
+    );
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    document.trailer.set("Root", catalog);
+    document.compress();
+    let mut out = Vec::new();
+    document.save_to(&mut out).map_err(|_| JobError::Encode)?;
+    Ok(out)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PdfLevel {
+    /// Se nota poco: fotos hasta 2400 px.
+    Balanced,
+    /// Lo más liviano que sigue leyéndose bien: fotos hasta 1600 px.
+    Smallest,
+}
+
+impl PdfLevel {
+    fn settings(self) -> (u32, u8) {
+        match self {
+            PdfLevel::Balanced => (2400, 78),
+            PdfLevel::Smallest => (1600, 60),
+        }
+    }
+}
+
+fn name<'a>(dict: &'a Dictionary, key: &[u8]) -> Option<&'a [u8]> {
+    dict.get(key).and_then(Object::as_name).ok()
+}
+
+/// Cuántos canales tiene el espacio de color: RGB, gris o un perfil ICC de 3 o 1.
+fn channels(document: &Document, space: &Object) -> Option<u8> {
+    match space {
+        Object::Name(name) if name == b"DeviceRGB" => Some(3),
+        Object::Name(name) if name == b"DeviceGray" => Some(1),
+        Object::Array(parts)
+            if parts.first().and_then(|p| p.as_name().ok()) == Some(b"ICCBased") =>
+        {
+            let profile = parts.get(1)?.as_reference().ok()?;
+            let stream = document.get_object(profile).ok()?.as_stream().ok()?;
+            match stream.dict.get(b"N").and_then(Object::as_i64).ok()? {
+                3 => Some(3),
+                1 => Some(1),
+                _ => None,
+            }
+        }
+        Object::Reference(id) => channels(document, document.get_object(*id).ok()?),
+        _ => None,
+    }
+}
+
+/// Decodifica una foto del PDF si es de las que se pueden tocar sin riesgo:
+/// 8 bits, RGB o gris (o su perfil ICC), sin decodificación especial.
+fn photo(document: &Document, stream: &Stream) -> Option<DynamicImage> {
+    let dict = &stream.dict;
+    if name(dict, b"Subtype") != Some(b"Image")
+        || dict
+            .get(b"ImageMask")
+            .and_then(Object::as_bool)
+            .unwrap_or(false)
+        || dict.has(b"Decode")
+        || dict.get(b"BitsPerComponent").and_then(Object::as_i64).ok() != Some(8)
+    {
+        return None;
+    }
+    let gray = channels(document, dict.get(b"ColorSpace").ok()?)? == 1;
+    let width = dict.get(b"Width").and_then(Object::as_i64).ok()? as u32;
+    let height = dict.get(b"Height").and_then(Object::as_i64).ok()? as u32;
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 80_000_000 {
+        return None;
+    }
+    match name(dict, b"Filter") {
+        Some(b"DCTDecode") => {
+            let image =
+                image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg)
+                    .ok()?;
+            (image.dimensions() == (width, height)).then_some(image)
+        }
+        Some(b"FlateDecode") => {
+            let expected = u64::from(width) * u64::from(height) * if gray { 1 } else { 3 };
+            let raw = if dict.has(b"DecodeParms") {
+                // Con predictor PNG: lopdf lo deshace.
+                stream.decompressed_content().ok()?
+            } else {
+                let mut raw = Vec::new();
+                flate2::read::ZlibDecoder::new(stream.content.as_slice())
+                    .take(expected + 1)
+                    .read_to_end(&mut raw)
+                    .ok()?;
+                raw
+            };
+            if raw.len() as u64 != expected {
+                return None;
+            }
+            if gray {
+                image::GrayImage::from_raw(width, height, raw).map(DynamicImage::ImageLuma8)
+            } else {
+                image::RgbImage::from_raw(width, height, raw).map(DynamicImage::ImageRgb8)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Baja el peso recomprimiendo las fotos grandes de adentro. Texto y dibujos no se tocan.
+pub fn compress_pdf(bytes: &[u8], level: PdfLevel) -> Result<Vec<u8>, JobError> {
+    let mut document = Document::load_mem(bytes).map_err(|_| JobError::Decode)?;
+    if document.is_encrypted() && document.decrypt("").is_err() {
+        return Err(JobError::Locked);
+    }
+    let (max_side, quality) = level.settings();
+    let ids: Vec<_> = document.objects.keys().copied().collect();
+    for id in ids {
+        let Some(Object::Stream(stream)) = document.objects.get(&id) else {
+            continue;
+        };
+        // Las chicas no valen la pena: íconos, logos.
+        if stream.content.len() < 40_000 {
+            continue;
+        }
+        let Some(mut image) = photo(&document, stream) else {
+            continue;
+        };
+        let (width, height) = image.dimensions();
+        if width.max(height) > max_side {
+            image = image.resize(max_side, max_side, FilterType::Lanczos3);
+        }
+        // Una foto en gris sigue en gris: su espacio de color tiene un solo canal.
+        let encoded = if matches!(image, DynamicImage::ImageLuma8(_)) {
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+                .encode_image(&image.to_luma8())
+                .map(|_| out)
+                .map_err(|_| JobError::Encode)
+        } else {
+            images::to_jpeg(&image, quality)
+        };
+        let Ok(jpeg) = encoded else {
+            continue;
+        };
+        if jpeg.len() >= stream.content.len() {
+            continue;
+        }
+        let (new_width, new_height) = image.dimensions();
+        // El espacio de color (y su perfil ICC) se mantiene: los colores no cambian.
+        let mut dict = stream.dict.clone();
+        dict.set("Width", new_width as i64);
+        dict.set("Height", new_height as i64);
+        dict.set("Filter", "DCTDecode");
+        dict.remove(b"DecodeParms");
+        // El JPG nuevo es YCbCr estándar.
+        dict.remove(b"ColorTransform");
+        dict.set("Length", jpeg.len() as i64);
+        let mut replacement = Stream::new(dict, jpeg);
+        replacement.allows_compression = false;
+        document.objects.insert(id, Object::Stream(replacement));
+    }
+    document.prune_objects();
+    document.compress();
+    let mut out = Vec::new();
+    document.save_to(&mut out).map_err(|_| JobError::Encode)?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    fn photo_bytes(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
+        // Ruido suave: pesa como una foto de verdad.
+        let image = RgbImage::from_fn(width, height, |x, y| {
+            let n = (x * 7919 + y * 104_729) % 251;
+            Rgb([(x % 256) as u8, (n % 256) as u8, (y % 256) as u8])
+        });
+        let mut out = Vec::new();
+        DynamicImage::ImageRgb8(image)
+            .write_to(&mut std::io::Cursor::new(&mut out), format)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn images_become_one_page_each_in_order() {
+        let jpg = photo_bytes(400, 300, image::ImageFormat::Jpeg);
+        let png = photo_bytes(200, 400, image::ImageFormat::Png);
+        let pdf = images_to_pdf(&[jpg.clone(), png]).unwrap();
+        let document = Document::load_mem(&pdf).unwrap();
+        let pages: Vec<_> = document.get_pages().into_values().collect();
+        assert_eq!(pages.len(), 2);
+        let height = |page| {
+            let dict = document.get_dictionary(page).unwrap();
+            let media = dict.get(b"MediaBox").unwrap().as_array().unwrap();
+            media[3].as_float().unwrap()
+        };
+        // Apaisada, después vertical: el alto de cada página sigue a su imagen.
+        assert!((height(pages[0]) - PAGE_WIDTH * 0.75).abs() < 0.5);
+        assert!((height(pages[1]) - PAGE_WIDTH * 2.0).abs() < 0.5);
+        // El JPG entra sin recomprimir.
+        let embedded = document
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .any(|s| s.content == jpg);
+        assert!(embedded);
+    }
+
+    #[test]
+    fn compress_shrinks_big_photos_and_keeps_pages() {
+        let png = photo_bytes(3000, 2000, image::ImageFormat::Png);
+        let heavy = images_to_pdf(&[png]).unwrap();
+        let light = compress_pdf(&heavy, PdfLevel::Smallest).unwrap();
+        assert!(
+            light.len() * 2 < heavy.len(),
+            "{} -> {}",
+            heavy.len(),
+            light.len()
+        );
+        let document = Document::load_mem(&light).unwrap();
+        assert_eq!(document.get_pages().len(), 1);
+        let image = document
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|s| name(&s.dict, b"Subtype") == Some(b"Image"))
+            .unwrap();
+        assert_eq!(image.dict.get(b"Width").unwrap().as_i64().unwrap(), 1600);
+    }
+
+    #[test]
+    fn gray_photos_stay_gray() {
+        let gray = image::GrayImage::from_fn(2400, 1800, |x, y| {
+            // Degradé con un poco de grano: se comporta como una foto.
+            let grain = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)) >> 13;
+            image::Luma([((x + y) / 20 % 200 + grain % 24) as u8])
+        });
+        let mut document = Document::with_version("1.7");
+        let raw = zlib(gray.as_raw()).unwrap();
+        let mut stream = Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 2400, "Height" => 1800,
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8, "Filter" => "FlateDecode",
+            },
+            raw,
+        );
+        stream.allows_compression = false;
+        let image = document.add_object(stream);
+        let pages = document.new_object_id();
+        let page = document.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image } },
+            "MediaBox" => vec![0.into(), 0.into(), 600.into(), 450.into()],
+        });
+        document.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        document.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+
+        let light = compress_pdf(&bytes, PdfLevel::Balanced).unwrap();
+        let result = Document::load_mem(&light).unwrap();
+        let photo = result
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|s| name(&s.dict, b"Subtype") == Some(b"Image"))
+            .unwrap();
+        assert_eq!(name(&photo.dict, b"Filter"), Some(&b"DCTDecode"[..]));
+        let decoded = image::load_from_memory(&photo.content).unwrap();
+        assert!(matches!(decoded, DynamicImage::ImageLuma8(_)));
+    }
+
+    #[test]
+    fn compress_refuses_what_is_not_a_pdf() {
+        assert!(matches!(
+            compress_pdf(b"hola", PdfLevel::Balanced),
+            Err(JobError::Decode)
+        ));
+    }
+}

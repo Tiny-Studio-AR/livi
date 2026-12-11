@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { ImageOptions } from '@/lib/imageActions'
 import type { FileInfo } from '@/lib/ipc'
-import type { PdfTurn } from '@/lib/pdfActions'
+import type { PdfChoice, PdfLevel, PdfTurn } from '@/lib/pdfActions'
 
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
@@ -25,7 +25,11 @@ export type FileEntry = FileInfo & {
   error?: JobError | null
 }
 
-export type PdfOperation = { kind: 'rotate'; turn: PdfTurn } | { kind: 'split' }
+export type PdfOperation =
+  | { kind: 'rotate'; turn: PdfTurn }
+  | { kind: 'split' }
+  | { kind: 'compress'; level: PdfLevel }
+  | { kind: 'images'; format: 'jpg' | 'png' }
 
 /** Arranca una tarea sobre `paths`; el avance llega por `onJobProgress`. */
 export type JobStart = (jobId: number, paths: string[]) => Promise<void>
@@ -44,6 +48,27 @@ export const processPdfs =
 export const toMarkdown: JobStart = (jobId, paths) => invoke('to_markdown', { jobId, paths })
 
 export const mergePdfs: JobStart = (jobId, paths) => invoke('merge_pdfs', { jobId, paths })
+
+/** Todas las imágenes en un PDF, una por página. */
+export const imagesToPdf: JobStart = (jobId, paths) => invoke('images_to_pdf', { jobId, paths })
+
+/** La tarea que corresponde a cada opción de PDF (Páginas se guarda aparte). */
+export const pdfJob = (choice: Exclude<PdfChoice, { action: 'pages' }>): JobStart => {
+  switch (choice.action) {
+    case 'merge':
+      return mergePdfs
+    case 'split':
+      return processPdfs({ kind: 'split' })
+    case 'rotate':
+      return processPdfs({ kind: 'rotate', turn: choice.turn })
+    case 'compress':
+      return processPdfs({ kind: 'compress', level: choice.level })
+    case 'convert':
+      return choice.to === 'markdown'
+        ? toMarkdown
+        : processPdfs({ kind: 'images', format: choice.to })
+  }
+}
 
 export const onJobProgress = (handler: (progress: JobProgress) => void) =>
   listen<JobProgress>('job-progress', ({ payload }) => handler(payload))

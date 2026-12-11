@@ -1,18 +1,23 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Plus } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { formatBytes } from '@/lib/format'
 import { useT } from '@/lib/i18n'
-import { defaultChoice, optionsFor, type ImageAction, type ImageChoice } from '@/lib/imageActions'
-import { launchFiles, type FileKind } from '@/lib/ipc'
-import { mergePdfs, processImages, processPdfs, toMarkdown } from '@/lib/jobs'
+import {
+  defaultChoice,
+  makesPdf,
+  optionsFor,
+  type ImageAction,
+  type ImageChoice,
+} from '@/lib/imageActions'
+import { launchFiles, type FileKind, type Launch } from '@/lib/ipc'
+import { imagesToPdf, pdfJob, processImages, toMarkdown } from '@/lib/jobs'
 import { defaultPdfChoice, type PdfAction, type PdfChoice } from '@/lib/pdfActions'
 import { findUpdate } from '@/lib/update'
 import { Button, Segmented, Select } from '@/ui/atoms'
-import { Credit, DropZone, OptionField, UpdateBar } from '@/ui/molecules'
+import { Credit, DropZone, EmptyQueue, Logo, OptionField, UpdateBar } from '@/ui/molecules'
 import { FileList, ImagePanel, PageGrid, PdfPanel, TextPanel } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
@@ -45,7 +50,8 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const [pdfChoices, setPdfChoices] = useState(defaultPdfChoice)
   const [pdfAction, setPdfAction] = useState<PdfAction | null>(null)
   const [pickedMode, setPickedMode] = useState<FileKind | null>(null)
-  const [ranPdf, setRanPdf] = useState<PdfAction | null>(null)
+  const [ranPdf, setRanPdf] = useState<PdfChoice | null>(null)
+  const [ranImagePdf, setRanImagePdf] = useState(false)
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
 
   useEffect(() => {
@@ -62,13 +68,23 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     }
   }, [add])
 
+  // "Comprimir con Livi" del Explorador: los archivos llegan con la orden de comprimir.
+  const [autoCompress, setAutoCompress] = useState(false)
+  const receive = useCallback(
+    async (launch: Launch) => {
+      await add(launch.files)
+      if (launch.compress && launch.files.length) setAutoCompress(true)
+    },
+    [add],
+  )
+
   useEffect(() => {
-    launchFiles().then(add)
-    const off = listen('open-files', () => launchFiles().then(add))
+    launchFiles().then(receive)
+    const off = listen('open-files', () => launchFiles().then(receive))
     return () => {
       off.then((fn) => fn())
     }
-  }, [add])
+  }, [receive])
 
   useEffect(() => {
     findUpdate().then((update) => setUpdateVersion(update?.version ?? null))
@@ -127,19 +143,35 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const total = files.reduce((sum, file) => sum + file.bytes, 0)
   const count = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
 
+  // Comprime con lo que menos cambia el archivo: mismo formato y tamaño en
+  // imágenes, nivel equilibrado en PDF. Después se puede elegir otro y repetir.
+  useEffect(() => {
+    if (!autoCompress || running || !files.length) return
+    setAutoCompress(false)
+    const imageChoice: ImageChoice = { action: 'compress', preset: 'weight' }
+    const pdfChoice: PdfChoice = { action: 'compress', level: 'balanced' }
+    setChoices((current) => ({ ...current, compress: imageChoice }))
+    setAction('compress')
+    setPdfChoices((current) => ({ ...current, compress: pdfChoice }))
+    setPdfAction('compress')
+    setPickedMode(images.length ? 'image' : 'pdf')
+    ;(async () => {
+      if (images.length) await queue.run('image', processImages(optionsFor(imageChoice)))
+      if (pdfs.length) {
+        setRanPdf(pdfChoice)
+        await queue.run('pdf', pdfJob(pdfChoice))
+      }
+    })()
+  }, [autoCompress, running, files.length, images.length, pdfs.length, queue])
+
   const runPdf = () => {
-    setRanPdf(pdfChoice.action)
-    const start =
-      pdfChoice.action === 'markdown'
-        ? toMarkdown
-        : pdfChoice.action === 'merge'
-          ? mergePdfs
-          : processPdfs(
-              pdfChoice.action === 'rotate'
-                ? { kind: 'rotate', turn: pdfChoice.turn }
-                : { kind: 'split' },
-            )
-    queue.run('pdf', start)
+    if (pdfChoice.action === 'pages') return
+    setRanPdf(pdfChoice)
+    queue.run('pdf', pdfJob(pdfChoice))
+  }
+  const runImages = () => {
+    setRanImagePdf(makesPdf(choice))
+    queue.run('image', makesPdf(choice) ? imagesToPdf : processImages(optionsFor(choice)))
   }
 
   const modeField: ReactNode = kinds.length > 1 && (
@@ -153,14 +185,23 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     </OptionField>
   )
 
+  const merged = () => t('result.merged', baseName(firstOutput ?? ''))
   const pdfResult = () => {
-    if (ranPdf === 'merge' && firstOutput)
-      return t('result.merged', firstOutput.split(/[\\/]/).pop() ?? '')
-    if (ranPdf === 'split') return t('result.split')
-    if (ranPdf === 'markdown') return t('result.markdown')
-    return t('result.same')
+    switch (ranPdf?.action) {
+      case 'merge':
+        return merged()
+      case 'split':
+        return t('result.split')
+      case 'convert':
+        return ranPdf.to === 'markdown' ? t('result.markdown') : t('result.images')
+      case 'compress':
+        return weightResult()
+      default:
+        return t('result.same')
+    }
   }
-  const imageResult = () =>
+  const imageResult = () => (ranImagePdf ? merged() : weightResult())
+  const weightResult = () =>
     saved > 0
       ? t('result.saved', formatBytes(saved, locale))
       : saved < 0
@@ -213,22 +254,21 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     <AppLayout
       banner={updateVersion && <UpdateBar version={updateVersion} />}
       highlighted={over}
+      brand={<Logo />}
+      side={<DropZone over={over} disabled={running} secondary={files.length > 0} onPick={pick} />}
       header={
-        files.length > 0 && (
+        files.length === 0 ? (
+          <span className="text-[13px] text-text-muted">{t('files.none')}</span>
+        ) : (
           <>
             <span className="min-w-0 truncate text-[13px] text-text-soft tabular-nums">
               {editing && pagesFile
                 ? `${pagesFile.name} · ${t('pages.count', pages.items.length)}`
                 : `${count} · ${formatBytes(total, locale)}`}
             </span>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" onClick={queue.clear} disabled={running}>
-                {t('files.clear')}
-              </Button>
-              <Button icon={<Plus className="size-4" />} onClick={pick} disabled={running}>
-                {t('files.add')}
-              </Button>
-            </div>
+            <Button variant="ghost" onClick={queue.clear} disabled={running}>
+              {t('files.clear')}
+            </Button>
           </>
         )
       }
@@ -242,7 +282,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             progress={progress}
             onAction={pickAction}
             onChoice={setChoice}
-            onRun={() => queue.run('image', processImages(optionsFor(choice)))}
+            onRun={runImages}
           />
         ) : mode === 'pdf' ? (
           <PdfPanel
@@ -290,7 +330,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
       }
     >
       {files.length === 0 ? (
-        <DropZone over={over} onPick={pick} />
+        <EmptyQueue />
       ) : editing ? (
         <PageGrid
           items={pages.items}

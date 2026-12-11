@@ -26,12 +26,14 @@ oxipng = { version = "10.2.1", default-features = false, features = ["parallel"]
 webp = { version = "0.3.1", default-features = false }
 lopdf = { version = "0.48", default-features = false }
 encoding_rs = "0.8"
+flate2 = "1"
 
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# Sin abort: un PDF roto que hace fallar una librería no cierra la app (ver jobs::guarded).
+panic = "unwind"
 strip = true
 
 # En desarrollo las librerías van optimizadas: sin esto, AVIF tarda minutos por imagen.
@@ -49,3 +51,7 @@ windows = { version = "0.62", features = [
   "Storage_Streams",
   "Win32_System_Com",
 ] }
+
+# La DLL del menú del Explorador vive al lado y comparte el lockfile.
+[workspace]
+members = ["shell"]

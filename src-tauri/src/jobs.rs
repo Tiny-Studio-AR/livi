@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use crate::images::{self, ImageOptions};
+use crate::convert::{self, PdfLevel};
+use crate::images::{self, Format, ImageOptions};
 use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
 
@@ -120,6 +121,12 @@ fn save_beside(input: &Path, extension: &str, bytes: &[u8]) -> Result<PathBuf, J
     Err(JobError::Write)
 }
 
+/// Corre una tarea sobre un archivo sin que un error inesperado en una librería
+/// cierre la app: ese archivo queda marcado como dañado y el resto sigue.
+fn guarded<T>(work: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err(JobError::Decode))
+}
+
 fn for_each_parallel(items: &[String], work: impl Fn(&str) + Sync) {
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism()
@@ -172,8 +179,32 @@ fn folder_beside(input: &Path) -> Result<PathBuf, JobError> {
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PdfOperation {
-    Rotate { turn: Turn },
+    Rotate {
+        turn: Turn,
+    },
     Split,
+    Compress {
+        level: PdfLevel,
+    },
+    /// Cada página como imagen, en una carpeta nueva.
+    Images {
+        format: Format,
+    },
+}
+
+/// Guarda varios archivos numerados en una carpeta nueva al lado del original.
+fn save_numbered(input: &Path, parts: &[Vec<u8>], extension: &str) -> Result<Saved, JobError> {
+    let folder = folder_beside(input)?;
+    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    let digits = parts.len().to_string().len();
+    for (index, part) in parts.iter().enumerate() {
+        let name = format!("{stem}-{:0digits$}.{extension}", index + 1);
+        fs::write(folder.join(name), part).map_err(|_| JobError::Write)?;
+    }
+    Ok(Saved {
+        path: folder,
+        bytes: None,
+    })
 }
 
 fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobError> {
@@ -183,37 +214,59 @@ fn pdf_one(path: &str, operation: PdfOperation) -> Result<Option<Saved>, JobErro
         PdfOperation::Rotate { turn } => {
             let out = pdf::rotate(&input, turn)?;
             let target = save_beside(input_path, "pdf", &out)?;
+            // Girar no cambia el peso de verdad: no se muestra la diferencia.
+            Ok(Some(Saved {
+                path: target,
+                bytes: None,
+            }))
+        }
+        PdfOperation::Split => {
+            let stem = input_path.file_stem().unwrap_or_default().to_string_lossy();
+            let mut folder: Option<PathBuf> = None;
+            let total = pdf::split_each(&input, |index, total, part| {
+                let target = match &folder {
+                    Some(folder) => folder.clone(),
+                    None => folder.insert(folder_beside(input_path)?).clone(),
+                };
+                let digits = total.to_string().len();
+                let name = format!("{stem}-{:0digits$}.pdf", index + 1);
+                fs::write(target.join(name), part).map_err(|_| JobError::Write)
+            })?;
+            // Una sola página no se separa.
+            if total < 2 {
+                return Ok(None);
+            }
+            Ok(folder.map(|path| Saved { path, bytes: None }))
+        }
+        PdfOperation::Compress { level } => {
+            let out = convert::compress_pdf(&input, level)?;
+            // Si no baja, no se guarda nada: el original ya estaba liviano.
+            if out.len() >= input.len() {
+                return Ok(None);
+            }
+            let target = save_beside(input_path, "pdf", &out)?;
             Ok(Some(Saved {
                 path: target,
                 bytes: Some(out.len() as u64),
             }))
         }
-        PdfOperation::Split => {
-            let parts = pdf::split(&input)?;
-            if parts.len() < 2 {
-                return Ok(None);
-            }
-            let folder = folder_beside(input_path)?;
-            let stem = input_path.file_stem().unwrap_or_default().to_string_lossy();
-            let digits = parts.len().to_string().len();
-            for (index, part) in parts.iter().enumerate() {
-                let name = format!("{stem}-{:0digits$}.pdf", index + 1);
-                fs::write(folder.join(name), part).map_err(|_| JobError::Write)?;
-            }
-            Ok(Some(Saved {
-                path: folder,
-                bytes: None,
-            }))
+        PdfOperation::Images { format } => {
+            let pages = crate::preview::render_pages(path, format)?;
+            save_numbered(input_path, &pages, format.extension()).map(Some)
         }
     }
 }
 
-fn merge_all(paths: &[String]) -> Result<PathBuf, JobError> {
+/// Junta varios archivos en uno: unir PDF, imágenes a PDF.
+type Combine = fn(&[Vec<u8>]) -> Result<Vec<u8>, JobError>;
+
+/// Junta varios archivos en un PDF al lado del primero.
+fn combine_all(paths: &[String], combine: Combine) -> Result<PathBuf, JobError> {
     let inputs = paths
         .iter()
         .map(|path| fs::read(path).map_err(|_| JobError::Read))
         .collect::<Result<Vec<_>, _>>()?;
-    let out = pdf::merge(&inputs)?;
+    let out = combine(&inputs)?;
     let first = Path::new(paths.first().ok_or(JobError::Read)?);
     save_beside(first, "pdf", &out)
 }
@@ -228,7 +281,7 @@ pub async fn process_images(
     tauri::async_runtime::spawn_blocking(move || {
         for_each_parallel(&paths, |path| {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = image_one(path, &options);
+            let result = guarded(|| image_one(path, &options));
             let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
         });
     })
@@ -245,10 +298,14 @@ pub struct EditedPdf {
 
 /// Guarda al lado del original un PDF con las páginas reordenadas, giradas o quitadas.
 #[tauri::command]
-pub async fn edit_pdf(path: String, pages: Vec<PageEdit>) -> Result<EditedPdf, JobError> {
+pub async fn edit_pdf(
+    path: String,
+    pages: Vec<PageEdit>,
+    total: usize,
+) -> Result<EditedPdf, JobError> {
     tauri::async_runtime::spawn_blocking(move || {
         let input = fs::read(&path).map_err(|_| JobError::Read)?;
-        let out = pdf::edit(&input, &pages)?;
+        let out = guarded(|| pdf::edit(&input, &pages, total))?;
         let target = save_beside(Path::new(&path), "pdf", &out)?;
         Ok(EditedPdf {
             path: target.to_string_lossy().into_owned(),
@@ -278,7 +335,7 @@ fn markdown_one(path: &str) -> Result<Option<Saved>, JobError> {
     let target = save_beside(input_path, "md", out.as_bytes())?;
     Ok(Some(Saved {
         path: target,
-        bytes: Some(out.len() as u64),
+        bytes: None,
     }))
 }
 
@@ -287,7 +344,7 @@ pub async fn to_markdown(app: AppHandle, job_id: u32, paths: Vec<String>) -> Res
     tauri::async_runtime::spawn_blocking(move || {
         for_each_parallel(&paths, |path| {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = markdown_one(path);
+            let result = guarded(|| markdown_one(path));
             let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
         });
     })
@@ -305,7 +362,7 @@ pub async fn process_pdfs(
     tauri::async_runtime::spawn_blocking(move || {
         for_each_parallel(&paths, |path| {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
-            let result = pdf_one(path, operation);
+            let result = guarded(|| pdf_one(path, operation));
             let _ = app.emit(PROGRESS_EVENT, Progress::from_result(job_id, path, result));
         });
     })
@@ -313,14 +370,30 @@ pub async fn process_pdfs(
     .map_err(|error| error.to_string())
 }
 
-/// Une todo en un archivo al lado del primero. Cada PDF recibe el mismo resultado.
+/// Une los PDF en uno, al lado del primero.
 #[tauri::command]
 pub async fn merge_pdfs(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+    combine_job(app, job_id, paths, pdf::merge).await
+}
+
+/// Junta las imágenes en un PDF, una por página, al lado de la primera.
+#[tauri::command]
+pub async fn images_to_pdf(app: AppHandle, job_id: u32, paths: Vec<String>) -> Result<(), String> {
+    combine_job(app, job_id, paths, convert::images_to_pdf).await
+}
+
+/// Cada archivo recibe el mismo resultado: el PDF que salió de juntarlos.
+async fn combine_job(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    combine: Combine,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         for path in &paths {
             let _ = app.emit(PROGRESS_EVENT, Progress::new(job_id, path, Status::Working));
         }
-        let result = merge_all(&paths);
+        let result = guarded(|| combine_all(&paths, combine));
         for path in &paths {
             let each = result.clone().map(|target| {
                 Some(Saved {

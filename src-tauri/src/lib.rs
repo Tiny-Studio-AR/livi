@@ -1,3 +1,4 @@
+mod convert;
 mod files;
 mod images;
 mod jobs;
@@ -20,7 +21,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(launch::LaunchFiles::new(launch::files_from_args(
+        .manage(launch::LaunchFiles::new(launch::Launch::from_args(
             &args, &cwd,
         )))
         .invoke_handler(tauri::generate_handler![
@@ -28,6 +29,7 @@ pub fn run() {
             jobs::process_images,
             jobs::process_pdfs,
             jobs::merge_pdfs,
+            jobs::images_to_pdf,
             jobs::edit_pdf,
             jobs::to_markdown,
             preview::pdf_pages,

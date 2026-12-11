@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/brand/livi-symbol.svg" alt="Livi" height="56">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/livi-logo-dark.svg">
+    <img src="assets/brand/livi-logo-light.svg" alt="Livi" height="56">
+  </picture>
 </p>
 
 <p align="center">
@@ -9,23 +12,41 @@
 
 ## Qué hace
 
-Arrastrás archivos, elegís qué hacer, ves el peso antes y después, y listo. El
-resultado se guarda al lado del original con `-livi` en el nombre. El original
-no se toca nunca.
+Arrastrás archivos, elegís qué hacer, ves el resultado y listo. Todo se guarda
+al lado del original con `-livi` en el nombre. El original no se toca nunca.
 
-- **Comprimir imágenes.** Preajustes para WhatsApp, mail y la web, o solo
-  bajarles el peso sin cambiar nada más.
-- **Convertir imágenes** entre JPG, PNG, WebP y AVIF.
-- **Cambiar el tamaño de muchas a la vez** según su lado mayor.
+**Imágenes**
+
+- **Comprimir** con preajustes para WhatsApp, mail y la web, o solo bajarles el
+  peso sin cambiar nada más.
+- **Convertir** entre JPG, PNG, WebP y AVIF, o juntarlas todas en un PDF.
+- **Cambiar el tamaño** de muchas a la vez según su lado mayor.
+- Abre JPG, PNG, WebP, JFIF, BMP, GIF y TIFF.
+
+**PDF**
+
+- **Páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar o sacar
+  páginas sueltas y guardar un PDF nuevo.
+- **Unir** en el orden de la lista, **separar** en un archivo por página o
+  **rotar** todas las páginas.
+- **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.
+- **Convertir** cada página a JPG o PNG, o el texto a Markdown.
+
+**Texto**
+
+- **PDF o TXT a Markdown,** con títulos, listas y párrafos. Las páginas en dos
+  columnas salen en orden de lectura. Un PDF escaneado no tiene texto que leer.
+
+**En todo**
+
 - **Antes y después.** Cada archivo muestra su peso viejo y el nuevo, y el total
   que ahorraste.
+- **Comprimir con Livi.** Clic derecho sobre imágenes o PDF en el Explorador y
+  Comprimir con Livi: se achican enseguida, con el mismo formato y tamaño.
 - **Abrir con Livi.** Clic derecho sobre un PDF, una imagen o un texto en el
   Explorador, Abrir con → Livi. Si Livi ya está abierta, los archivos se suman a
   la lista.
 - **Claro y oscuro.** Sigue a Windows.
-
-En camino: unir, separar, rotar y reordenar páginas de PDF, imágenes a PDF y PDF
-a imágenes, y PDF o texto a Markdown.
 
 ## Privacidad
 
@@ -55,14 +76,21 @@ Pruebas del motor:
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+Íconos, imágenes de la Store y del instalador, después de cambiar el logo:
+
+```powershell
+powershell -File scripts/brand-assets.ps1
+```
+
 El paquete de Microsoft Store (necesita el Windows SDK):
 
 ```powershell
 powershell -File scripts/build-msix.ps1
 ```
 
-El proyecto es Tauri 2 con React y TypeScript. El motor (imágenes, tareas,
-archivos abiertos desde el Explorador) está en `src-tauri/src`. La interfaz sigue
+El proyecto es Tauri 2 con React y TypeScript. El motor (imágenes, PDF,
+Markdown, tareas, archivos abiertos desde el Explorador) está en `src-tauri/src`.
+Las miniaturas y las imágenes de páginas salen del lector de PDF que trae Windows. La interfaz sigue
 atomic design en `src/ui`, y la ventana está en `src/windows`.
 
 ## Contribuir

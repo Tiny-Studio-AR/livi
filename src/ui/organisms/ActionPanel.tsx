@@ -13,6 +13,7 @@ type ActionPanelProps = {
   onRun: () => void
 }
 
+/** Opciones arriba, a todo el ancho; abajo, qué va a pasar y el botón. */
 export const ActionPanel = ({
   label,
   fields,
@@ -28,20 +29,20 @@ export const ActionPanel = ({
   return (
     <section
       aria-label={label}
-      className="flex shrink-0 items-end justify-between gap-8 border-t border-line bg-sidebar px-5 py-4"
+      className="flex shrink-0 flex-col gap-4 border-t border-line bg-sidebar px-5 py-4"
     >
       {/* Mientras corre una tarea, las opciones quedan quietas. */}
       <fieldset
         disabled={running}
-        className="m-0 grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 border-0 p-0"
+        className="m-0 grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 border-0 p-0 empty:hidden"
       >
         {fields}
       </fieldset>
 
-      <div className="flex w-72 shrink-0 flex-col items-end gap-2.5">
-        <p className="m-0 text-right text-[12px] text-pretty text-text-soft">{summary}</p>
+      <div className="flex min-h-8 items-center justify-between gap-6">
+        <p className="m-0 min-w-0 text-[12px] text-pretty text-text-soft">{summary}</p>
         {running ? (
-          <div className="flex h-8 w-full items-center gap-3">
+          <div className="flex w-56 shrink-0 items-center gap-3">
             <ProgressBar
               value={progress.done}
               max={progress.total}
@@ -52,9 +53,11 @@ export const ActionPanel = ({
             </span>
           </div>
         ) : (
-          <Button variant="primary" onClick={onRun} disabled={disabled}>
-            {runLabel}
-          </Button>
+          <span className="shrink-0">
+            <Button variant="primary" onClick={onRun} disabled={disabled}>
+              {runLabel}
+            </Button>
+          </span>
         )}
       </div>
     </section>

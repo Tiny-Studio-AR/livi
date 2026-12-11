@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/brand/livi-symbol.svg" alt="Livi" height="56">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/livi-logo-dark.svg">
+    <img src="assets/brand/livi-logo-light.svg" alt="Livi" height="56">
+  </picture>
 </p>
 
 <p align="center">
@@ -9,22 +12,40 @@
 
 ## What it does
 
-Drop files, pick what to do, see the size before and after, done. The result is
-saved next to the original with `-livi` in its name. The original is never
-touched.
+Drop files, pick what to do, see the result, done. Everything is saved next to
+the original with `-livi` in its name. The original is never touched.
 
-- **Compress images.** Presets for WhatsApp, email and the web, or just make the
+**Images**
+
+- **Compress** with presets for WhatsApp, email and the web, or just make the
   file lighter and keep everything else.
-- **Convert images** between JPG, PNG, WebP and AVIF.
-- **Resize many at once** by their longest side.
+- **Convert** between JPG, PNG, WebP and AVIF, or put them all in one PDF.
+- **Resize** many at once by their longest side.
+- Opens JPG, PNG, WebP, JFIF, BMP, GIF and TIFF.
+
+**PDF**
+
+- **Pages.** See the pages, drag to reorder them, turn or remove single pages
+  and save a new PDF.
+- **Merge** in the order of the list, **split** into one file per page, or
+  **rotate** every page.
+- **Compress** by recompressing the photos inside. Text stays sharp.
+- **Convert** each page to JPG or PNG, or the text to Markdown.
+
+**Text**
+
+- **PDF or TXT to Markdown,** with headings, lists and paragraphs. Two-column
+  pages come out in reading order. A scanned PDF has no text to read.
+
+**Everywhere**
+
 - **Before and after.** Every file shows its old and new size, and the total you
   saved.
+- **Compress with Livi.** Right click images or PDFs in File Explorer and pick
+  Compress with Livi: they get lighter right away, keeping format and size.
 - **Open with Livi.** Right click a PDF, an image or a text file in File Explorer,
   then Open with → Livi. If Livi is already open, the files join the list.
 - **Light and dark.** Follows Windows.
-
-On the way: merge, split, rotate and reorder PDF pages, images to PDF and PDF to
-images, and PDF or text to Markdown.
 
 ## Privacy
 
@@ -54,14 +75,21 @@ Engine tests:
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+Icons, Store images and installer images, after changing the logo:
+
+```powershell
+powershell -File scripts/brand-assets.ps1
+```
+
 The Microsoft Store package (needs the Windows SDK):
 
 ```powershell
 powershell -File scripts/build-msix.ps1
 ```
 
-The project is Tauri 2 with React and TypeScript. The engine (images, jobs,
-files opened from Explorer) lives in `src-tauri/src`. The interface follows
+The project is Tauri 2 with React and TypeScript. The engine (images, PDF,
+Markdown, jobs, files opened from Explorer) lives in `src-tauri/src`. PDF
+thumbnails and page images come from the PDF reader built into Windows. The interface follows
 atomic design in `src/ui`, and the window lives in `src/windows`.
 
 ## Contributing
