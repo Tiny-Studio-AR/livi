@@ -672,10 +672,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             />
           )
         }
-        footer={
-          <>
-            {files.length > 0 ? <Logo /> : <span />}
-            <span className="flex items-center gap-1">
+        footer={{
+          brand: files.length > 0 ? <Logo /> : <span />,
+          links: (
+            <>
               <SettingsDialog
                 prefs={prefs}
                 privacyUrl={`${PRIVACY}${lang === 'es' ? 'PRIVACY.es.md' : 'PRIVACY.md'}`}
@@ -684,12 +684,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 onResetChoices={canReset ? () => changeSettings(defaultSettings) : undefined}
               />
               <HelpDialog />
-              <span className="pl-3">
-                <Credit />
-              </span>
-            </span>
-          </>
-        }
+            </>
+          ),
+          credit: <Credit />,
+        }}
       >
         {files.length === 0 ? (
           <DropZone over={over} disabled={running} onPick={pick} />
