@@ -80,3 +80,7 @@
   in three steps. The empty list shows the same three steps.
 - Settings: language, theme, save new files next to the original or always in
   one folder, and go back to the default options.
+- Each row says what will happen to that file before you run it, and why a
+  file is left out when the chosen action does not use it.
+- With more than one kind of file, a filter above the list works with images,
+  PDFs or text files only.

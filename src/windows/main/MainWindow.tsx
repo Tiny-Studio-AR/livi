@@ -20,8 +20,9 @@ import { clipboardFiles, launchFiles, type FileKind, type Launch } from '@/lib/i
 import type { Prefs } from '@/lib/prefs'
 import { loadSettings, saveSettings } from '@/lib/remember'
 import { shortcutOf } from '@/lib/shortcuts'
+import { rowPlan } from '@/lib/rowPlan'
 import { findUpdate } from '@/lib/update'
-import { Button, IconButton, Select } from '@/ui/atoms'
+import { Button, IconButton, Segmented, Select } from '@/ui/atoms'
 import { Credit, DropZone, EmptyQueue, Logo, UpdateBar } from '@/ui/molecules'
 import {
   DiscardDialog,
@@ -65,6 +66,8 @@ const SMALL_SAVING = 0.1
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
 
+const KINDS: FileKind[] = ['image', 'pdf', 'text']
+
 const PRIVACY = 'https://github.com/Tiny-Studio-AR/livi/blob/main/'
 
 type MainWindowProps = {
@@ -84,6 +87,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [settings, setSettings] = useState(loadSettings)
   const [joinName, setJoinName] = useState('')
+  const [filter, setFilter] = useState<FileKind | 'all'>('all')
   const [pickedGoal, setPickedGoal] = useState<Goal | null>(null)
   // El objetivo de la última tarea: decide qué se dice al terminar.
   const [ran, setRan] = useState<Goal | null>(null)
@@ -162,7 +166,14 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
     if (files.length > known) setWelcome(false)
   }
 
-  const count = (kind: FileKind) => files.filter((file) => file.kind === kind).length
+  // Con más de un tipo de archivo se puede trabajar con uno solo: lo que se ve en la
+  // lista es lo que se usa.
+  const allOf = (kind: FileKind) => files.filter((file) => file.kind === kind).length
+  const kinds = KINDS.filter((kind) => allOf(kind) > 0)
+  const scope = filter !== 'all' && kinds.length > 1 && kinds.includes(filter) ? filter : 'all'
+  const shown = scope === 'all' ? files : files.filter((file) => file.kind === scope)
+
+  const count = (kind: FileKind) => shown.filter((file) => file.kind === kind).length
   const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
   const goals = goalsFor(counts)
   const goal = pickedGoal && goals.includes(pickedGoal) ? pickedGoal : (goals[0] ?? null)
@@ -171,8 +182,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const edited = editing ? pagesFile : pdfs.find((file) => file.path === openedPdf)
   const pages = usePdfPages(edited?.path ?? null, t('name.pages'))
-  const total = files.reduce((sum, file) => sum + file.bytes, 0)
-  const fileCount = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
+  const total = shown.reduce((sum, file) => sum + file.bytes, 0)
 
   useEffect(() => {
     if (editing && pagesFile) setOpenedPdf(pagesFile.path)
@@ -220,7 +230,12 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
   const run = () => {
     if (!goal || goal === 'pages') return
     setRan(goal)
-    queue.run(stepsFor(goal, settings, t, joinName))
+    const only = scope === 'all' ? undefined : new Set(shown.map((file) => file.path))
+    queue.run(stepsFor(goal, settings, t, joinName), only)
+  }
+  const pickFilter = (next: FileKind | 'all') => {
+    forget()
+    setFilter(next)
   }
 
   const weightText = () => {
@@ -352,7 +367,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
       : t('pages.countKept', { done: kept, total: pages.items.length })
   const picked = editing ? pages.selected.length : 0
   const ready = editing ? pagesStatus().ready : goal !== null && canRun(goal, counts)
-  const firstJoined = files.find((file) => touches('join', file.kind))
+  const firstJoined = shown.find((file) => touches('join', file.kind))
 
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
   const heading: ReactNode = over ? (
@@ -369,7 +384,12 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
       <span className="shrink-0">· {pageCount}</span>
     </>
   ) : (
-    `${fileCount} · ${formatBytes(total, locale)}`
+    <>
+      <span className="shrink-0 text-[15px] font-medium text-text">{t('files.title')}</span>
+      <span className="truncate">
+        {shown.length} · {formatBytes(total, locale)}
+      </span>
+    </>
   )
 
   const notices = [
@@ -450,7 +470,7 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
             <span className="text-[14px] text-text-muted">{t('files.none')}</span>
           ) : (
             <>
-              <span className="flex min-w-0 gap-1 truncate text-[14px] text-text-soft tabular-nums">
+              <span className="flex min-w-0 items-baseline gap-2 truncate text-[14px] text-text-soft tabular-nums">
                 {heading}
               </span>
               {picked ? (
@@ -486,17 +506,37 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
           )
         }
         notice={
-          notices.length > 0 && (
-            <div
-              role="status"
-              className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-sidebar py-1 pr-3 pl-5"
-            >
-              <p className="m-0 min-w-0 text-[14px] text-pretty text-text">{notices.join(' ')}</p>
-              <IconButton label={t('files.dismiss')} onClick={queue.dismissNotice}>
-                <X />
-              </IconButton>
-            </div>
-          )
+          <>
+            {kinds.length > 1 && (
+              <div className="flex shrink-0 border-b border-line px-5 py-2">
+                <div className="w-fit max-w-full">
+                  <Segmented<FileKind | 'all'>
+                    label={t('filter.label')}
+                    value={scope}
+                    options={[
+                      { value: 'all', label: t('filter.all', files.length) },
+                      ...kinds.map((kind) => ({
+                        value: kind,
+                        label: t(`filter.${kind}`, allOf(kind)),
+                      })),
+                    ]}
+                    onValueChange={pickFilter}
+                  />
+                </div>
+              </div>
+            )}
+            {notices.length > 0 && (
+              <div
+                role="status"
+                className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-sidebar py-1 pr-3 pl-5"
+              >
+                <p className="m-0 min-w-0 text-[14px] text-pretty text-text">{notices.join(' ')}</p>
+                <IconButton label={t('files.dismiss')} onClick={queue.dismissNotice}>
+                  <X />
+                </IconButton>
+              </div>
+            )}
+          </>
         }
         panel={
           goal && (
@@ -507,8 +547,8 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
               settings={settings}
               folder={folder}
               turns={{
-                png: files.some((file) => /\.(bmp|gif|tiff?)$/i.test(file.name)),
-                jpg: files.some((file) => /\.hei[cf]$/i.test(file.name)),
+                png: shown.some((file) => /\.(bmp|gif|tiff?)$/i.test(file.name)),
+                jpg: shown.some((file) => /\.hei[cf]$/i.test(file.name)),
               }}
               join={{
                 name: joinName,
@@ -565,16 +605,24 @@ export const MainWindow = ({ locale, lang, prefs, onPrefs }: MainWindowProps) =>
             onToggle={pages.toggle}
           />
         ) : (
-          <FileList
-            files={files}
-            locale={locale}
-            locked={running}
-            active={(kind) => goal !== null && touches(goal, kind)}
-            numbered={goal === 'join'}
-            onMove={queue.move}
-            onReveal={reveal}
-            onRemove={remove}
-          />
+          <>
+            <FileList
+              files={shown}
+              locale={locale}
+              locked={running}
+              active={(kind) => goal !== null && touches(goal, kind)}
+              plan={(file) =>
+                goal ? rowPlan(goal, file.kind, file.name, settings, t)?.text : undefined
+              }
+              numbered={goal === 'join'}
+              onMove={queue.move}
+              onReveal={reveal}
+              onRemove={remove}
+            />
+            {!running && (
+              <p className="m-0 px-5 py-4 text-[13px] text-text-muted">{t('files.dropMore')}</p>
+            )}
+          </>
         )}
       </AppLayout>
       <DiscardDialog

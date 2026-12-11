@@ -27,6 +27,8 @@ type FileListProps = {
   locked: boolean
   /** Si lo que se eligió hacer toca a los archivos de ese tipo. */
   active: (kind: FileKind) => boolean
+  /** Lo que le va a pasar a ese archivo con lo elegido, para decirlo en su fila. */
+  plan: (file: FileEntry) => string | undefined
   /** Las filas llevan su lugar en el PDF: el orden es parte del resultado. */
   numbered?: boolean
   onMove: (from: string, to: string) => void
@@ -50,6 +52,7 @@ const SortableFile = ({
   locale,
   locked,
   active,
+  plan,
   sortable,
   order,
   onReveal,
@@ -88,6 +91,7 @@ const SortableFile = ({
       error={file.error}
       locked={locked}
       dimmed={!active(file.kind) && !file.status}
+      note={file.status ? undefined : plan(file)}
       order={order}
       drag={
         sortable

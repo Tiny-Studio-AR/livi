@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import {
   canRun,
   compressOptions,
@@ -77,6 +77,24 @@ const describe = (
       break
   }
   return parts.join(' ')
+}
+
+/** Lo que aparece al elegir una opción se acerca solo, por si quedó debajo del borde. */
+const Reveal = ({ on, children }: { on: string | boolean; children: ReactNode }) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    if (on) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [on])
+  return (
+    <div ref={ref} className="scroll-my-4">
+      {children}
+    </div>
+  )
 }
 
 const Step = ({
@@ -182,52 +200,54 @@ export const GoalPanel = ({
                   }))}
                   onValueChange={(preset) => onSettings({ ...settings, preset })}
                 />
-                {settings.preset === 'custom' && (
-                  <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-1 pr-2.5 pl-[2.375rem]">
-                    <Field label={t('custom.format')}>
-                      <Select<ImageFormat | 'same'>
-                        label={t('custom.format')}
-                        value={custom.format ?? 'same'}
-                        options={[
-                          { value: 'same', label: t('custom.sameFormat') },
-                          ...formats.map((format) => ({
-                            value: format,
-                            label: formatLabel(format),
-                          })),
-                        ]}
-                        onValueChange={(format) =>
-                          setCustom({ format: format === 'same' ? null : format })
-                        }
-                      />
-                    </Field>
-                    {/* PNG no pierde calidad: no hay nada que regular. */}
-                    <Field label={t('custom.quality')}>
-                      <div className="flex items-center gap-3">
-                        <Slider
-                          label={t('custom.quality')}
-                          value={custom.quality}
-                          min={qualityRange.min}
-                          max={qualityRange.max}
-                          step={5}
-                          disabled={custom.format === 'png'}
-                          onValueChange={(quality) => setCustom({ quality })}
+                <Reveal on={settings.preset === 'custom'}>
+                  {settings.preset === 'custom' && (
+                    <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-1 pr-2.5 pl-[2.375rem]">
+                      <Field label={t('custom.format')}>
+                        <Select<ImageFormat | 'same'>
+                          label={t('custom.format')}
+                          value={custom.format ?? 'same'}
+                          options={[
+                            { value: 'same', label: t('custom.sameFormat') },
+                            ...formats.map((format) => ({
+                              value: format,
+                              label: formatLabel(format),
+                            })),
+                          ]}
+                          onValueChange={(format) =>
+                            setCustom({ format: format === 'same' ? null : format })
+                          }
                         />
-                        <span className="w-7 shrink-0 text-right text-[13px] text-text tabular-nums">
-                          {custom.format === 'png' ? 100 : custom.quality}
-                        </span>
-                      </div>
-                    </Field>
-                    <Field label={t('custom.side')}>
-                      <PixelField
-                        label={t('custom.side')}
-                        placeholder={t('custom.sideNone')}
-                        optional
-                        value={custom.maxSide}
-                        onValueChange={(maxSide) => setCustom({ maxSide })}
-                      />
-                    </Field>
-                  </div>
-                )}
+                      </Field>
+                      {/* PNG no pierde calidad: no hay nada que regular. */}
+                      <Field label={t('custom.quality')}>
+                        <div className="flex items-center gap-3">
+                          <Slider
+                            label={t('custom.quality')}
+                            value={custom.quality}
+                            min={qualityRange.min}
+                            max={qualityRange.max}
+                            step={5}
+                            disabled={custom.format === 'png'}
+                            onValueChange={(quality) => setCustom({ quality })}
+                          />
+                          <span className="w-7 shrink-0 text-right text-[13px] text-text tabular-nums">
+                            {custom.format === 'png' ? 100 : custom.quality}
+                          </span>
+                        </div>
+                      </Field>
+                      <Field label={t('custom.side')}>
+                        <PixelField
+                          label={t('custom.side')}
+                          placeholder={t('custom.sideNone')}
+                          optional
+                          value={custom.maxSide}
+                          onValueChange={(maxSide) => setCustom({ maxSide })}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </Reveal>
               </Group>
             )}
             {counts.pdf > 0 && (
@@ -311,17 +331,21 @@ export const GoalPanel = ({
                 })
               }
             />
-            {settings.side === 'custom' && (
-              <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 py-1 pr-2.5 pl-[2.375rem]">
-                <Field label={t('custom.side')}>
-                  <PixelField
-                    label={t('custom.side')}
-                    value={settings.customSide}
-                    onValueChange={(side) => side && onSettings({ ...settings, customSide: side })}
-                  />
-                </Field>
-              </div>
-            )}
+            <Reveal on={settings.side === 'custom'}>
+              {settings.side === 'custom' && (
+                <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 py-1 pr-2.5 pl-[2.375rem]">
+                  <Field label={t('custom.side')}>
+                    <PixelField
+                      label={t('custom.side')}
+                      value={settings.customSide}
+                      onValueChange={(side) =>
+                        side && onSettings({ ...settings, customSide: side })
+                      }
+                    />
+                  </Field>
+                </div>
+              )}
+            </Reveal>
           </Group>
         )
       case 'pages':
@@ -350,9 +374,11 @@ export const GoalPanel = ({
           />
         </Step>
         {second && (
-          <Step number={2} title={t(`step.${goal}`)}>
-            <div className="flex flex-col gap-4">{second}</div>
-          </Step>
+          <Reveal on={goal}>
+            <Step number={2} title={t(`step.${goal}`)}>
+              <div className="flex flex-col gap-4">{second}</div>
+            </Step>
+          </Reveal>
         )}
       </fieldset>
       <ActionPanel

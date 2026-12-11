@@ -56,6 +56,8 @@ type FileRowProps = {
   locked: boolean
   /** La acción elegida no toca este archivo. */
   dimmed?: boolean
+  /** Lo que le va a pasar con lo elegido, o por qué queda afuera. Va antes de hacerlo. */
+  note?: string
   /** El lugar que ocupa en el PDF al juntar. `null`: la lista va numerada, este archivo no entra. */
   order?: number | null
   drag?: RowDrag
@@ -73,6 +75,7 @@ export const FileRow = ({
   error,
   locked,
   dimmed,
+  note,
   order,
   drag,
   onReveal,
@@ -123,7 +126,7 @@ export const FileRow = ({
       <span
         className={cn(
           'flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-150',
-          (status === 'waiting' || dimmed) && 'opacity-50',
+          status === 'waiting' && 'opacity-50',
         )}
       >
         {order !== undefined && (
@@ -133,20 +136,23 @@ export const FileRow = ({
         )}
         <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 text-[14px] text-text" title={path}>
+          <span
+            className={cn('flex min-w-0 text-[14px]', dimmed ? 'text-text-soft' : 'text-text')}
+            title={path}
+          >
             <FileName name={name} />
             {/* El ícono ya dice el tipo; el lector de pantalla lo escucha acá. */}
             <span className="sr-only">, {t(`kind.${kind}`)}</span>
           </span>
           {failure ? (
             <span className="text-[13px] text-pretty text-danger">{failure}</span>
+          ) : output ? (
+            <span className="flex min-w-0 gap-1 text-[13px] text-text-muted" title={output.name}>
+              <span className="shrink-0">{t('files.savedAs')}</span>
+              <FileName name={output.name} />
+            </span>
           ) : (
-            output && (
-              <span className="flex min-w-0 gap-1 text-[13px] text-text-muted" title={output.name}>
-                <span className="shrink-0">{t('files.savedAs')}</span>
-                <FileName name={output.name} />
-              </span>
-            )
+            note && <span className="truncate text-[13px] text-text-soft">{note}</span>
           )}
         </span>
         {/* Tan ancha como lo que muestra: el nombre se queda con el resto. */}
