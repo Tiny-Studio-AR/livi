@@ -12,5 +12,8 @@
 - Open PDF, images and text from File Explorer with Open with → Livi.
 - Merge PDFs in the order of the list, split them into one file per page, or
   rotate every page.
+- See the pages of a PDF, drag to reorder them, turn or remove single pages and
+  save the result as a new PDF. Thumbnails come from the PDF reader built into
+  Windows.
 - Open JFIF, BMP, GIF and TIFF images too. Formats Livi cannot write come out
   as PNG.

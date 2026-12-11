@@ -11,11 +11,12 @@ import { launchFiles, type FileKind } from '@/lib/ipc'
 import { mergePdfs, processImages, processPdfs } from '@/lib/jobs'
 import { defaultPdfChoice, type PdfAction, type PdfChoice } from '@/lib/pdfActions'
 import { findUpdate } from '@/lib/update'
-import { Button, Segmented } from '@/ui/atoms'
+import { Button, Segmented, Select } from '@/ui/atoms'
 import { Credit, DropZone, OptionField, UpdateBar } from '@/ui/molecules'
-import { FileList, ImagePanel, PdfPanel } from '@/ui/organisms'
+import { FileList, ImagePanel, PageGrid, PdfPanel } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
+import { usePdfPages } from './usePdfPages'
 
 const extensions = [
   'pdf',
@@ -45,6 +46,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
   const [pdfAction, setPdfAction] = useState<PdfAction | null>(null)
   const [pickedMode, setPickedMode] = useState<FileKind | null>(null)
   const [ranPdf, setRanPdf] = useState<PdfAction | null>(null)
+  const [pickedPdf, setPickedPdf] = useState<string | null>(null)
 
   useEffect(() => {
     const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
@@ -107,11 +109,15 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     queue
   const images = files.filter((file) => file.kind === 'image')
   const pdfs = files.filter((file) => file.kind === 'pdf')
-  // Con dos o más PDF lo más probable es unirlos; con uno, separarlo.
-  const pdfChoice = pdfChoices[pdfAction ?? (pdfs.length >= 2 ? 'merge' : 'split')]
+  // Con dos o más PDF lo más probable es unirlos; con uno, ver sus páginas.
+  const pdfChoice = pdfChoices[pdfAction ?? (pdfs.length >= 2 ? 'merge' : 'pages')]
   const both = images.length > 0 && pdfs.length > 0
   const mode: FileKind | null =
     both && pickedMode ? pickedMode : images.length ? 'image' : pdfs.length ? 'pdf' : null
+  const editing = mode === 'pdf' && pdfChoice.action === 'pages'
+  const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
+  const pages = usePdfPages(editing && pagesFile ? pagesFile.path : null)
+  const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
   const total = files.reduce((sum, file) => sum + file.bytes, 0)
   const count = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
 
@@ -155,19 +161,45 @@ export const MainWindow = ({ locale }: { locale: string }) => {
         ? t('result.grew', formatBytes(-saved, locale))
         : t('result.same')
 
-  const status = hasResults
-    ? failed > 0 && !firstOutput
-      ? failed === 1
-        ? t('result.failed.one')
-        : t('result.failed.many', failed)
-      : lastKind === 'pdf'
-        ? pdfResult()
-        : imageResult()
-    : skipped === 1
-      ? t('files.skipped.one')
-      : skipped > 1
-        ? t('files.skipped.many', skipped)
-        : null
+  const pagesStatus = () => {
+    if (pages.failed) return { summary: t('pages.failed'), ready: false }
+    if (!pages.kept.length) return { summary: t('pdf.describe.pagesEmpty'), ready: false }
+    if (!pages.changed) return { summary: t('pdf.describe.pagesSame'), ready: false }
+    return { summary: t('pdf.describe.pages'), ready: !pages.saving }
+  }
+  const pagesResult = pages.result
+    ? 'error' in pages.result
+      ? t(`error.${pages.result.error}`)
+      : t('result.savedAs', baseName(pages.result.path))
+    : null
+  const savedPdf = pages.result && 'path' in pages.result ? pages.result.path : null
+
+  const pdfField: ReactNode = editing && pdfs.length > 1 && pagesFile && (
+    <OptionField label={t('pdf.file.label')}>
+      <Select
+        label={t('pdf.file.label')}
+        value={pagesFile.path}
+        options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
+        onValueChange={setPickedPdf}
+      />
+    </OptionField>
+  )
+
+  const status = editing
+    ? pagesResult
+    : hasResults
+      ? failed > 0 && !firstOutput
+        ? failed === 1
+          ? t('result.failed.one')
+          : t('result.failed.many', failed)
+        : lastKind === 'pdf'
+          ? pdfResult()
+          : imageResult()
+      : skipped === 1
+        ? t('files.skipped.one')
+        : skipped > 1
+          ? t('files.skipped.many', skipped)
+          : null
 
   return (
     <AppLayout
@@ -176,8 +208,10 @@ export const MainWindow = ({ locale }: { locale: string }) => {
       header={
         files.length > 0 && (
           <>
-            <span className="text-[13px] text-text-soft tabular-nums">
-              {count} · {formatBytes(total, locale)}
+            <span className="min-w-0 truncate text-[13px] text-text-soft tabular-nums">
+              {editing && pagesFile
+                ? `${pagesFile.name} · ${t('pages.count', pages.items.length)}`
+                : `${count} · ${formatBytes(total, locale)}`}
             </span>
             <div className="flex items-center gap-2">
               <Button variant="ghost" onClick={queue.clear} disabled={running}>
@@ -207,11 +241,13 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             before={modeField}
             choice={pdfChoice}
             count={pdfs.length}
-            running={running}
+            running={editing ? pages.saving : running}
             progress={progress}
             onAction={pickPdfAction}
             onChoice={setPdfChoice}
-            onRun={runPdf}
+            after={pdfField}
+            status={editing ? pagesStatus() : undefined}
+            onRun={editing ? pages.save : runPdf}
           />
         ) : null
       }
@@ -222,7 +258,12 @@ export const MainWindow = ({ locale }: { locale: string }) => {
             role="status"
           >
             <span className="truncate">{status}</span>
-            {hasResults && firstOutput && (
+            {editing && savedPdf && (
+              <Button size="sm" variant="ghost" onClick={() => reveal(savedPdf)}>
+                {t('result.reveal')}
+              </Button>
+            )}
+            {!editing && hasResults && firstOutput && (
               <Button size="sm" variant="ghost" onClick={() => reveal(firstOutput)}>
                 {t('result.reveal')}
               </Button>
@@ -234,6 +275,15 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     >
       {files.length === 0 ? (
         <DropZone over={over} onPick={pick} />
+      ) : editing ? (
+        <PageGrid
+          items={pages.items}
+          sizes={pages.sizes}
+          thumbs={pages.thumbs}
+          onItems={pages.move}
+          onTurn={pages.turn}
+          onToggle={pages.toggle}
+        />
       ) : (
         <FileList
           files={files}

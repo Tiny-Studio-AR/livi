@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::images::{self, ImageOptions};
-use crate::pdf::{self, Turn};
+use crate::pdf::{self, PageEdit, Turn};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
 const SUFFIX: &str = "livi";
@@ -231,6 +231,29 @@ pub async fn process_images(
     })
     .await
     .map_err(|error| error.to_string())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditedPdf {
+    pub path: String,
+    pub bytes: u64,
+}
+
+/// Guarda al lado del original un PDF con las páginas reordenadas, giradas o quitadas.
+#[tauri::command]
+pub async fn edit_pdf(path: String, pages: Vec<PageEdit>) -> Result<EditedPdf, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let input = fs::read(&path).map_err(|_| JobError::Read)?;
+        let out = pdf::edit(&input, &pages)?;
+        let target = save_beside(Path::new(&path), "pdf", &out)?;
+        Ok(EditedPdf {
+            path: target.to_string_lossy().into_owned(),
+            bytes: out.len() as u64,
+        })
+    })
+    .await
+    .map_err(|_| JobError::Write)?
 }
 
 #[tauri::command]

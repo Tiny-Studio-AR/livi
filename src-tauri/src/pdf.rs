@@ -99,6 +99,72 @@ pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, JobError> {
         .collect()
 }
 
+/// Copia a la página lo que heredaba de sus padres, para poder moverla de nodo.
+fn flatten(document: &Document, page: ObjectId) -> Result<Dictionary, JobError> {
+    let mut dictionary = document
+        .get_dictionary(page)
+        .map_err(|_| JobError::Decode)?
+        .clone();
+    for key in INHERITED {
+        if !dictionary.has(key)
+            && let Some(value) = inherited(document, page, key)
+        {
+            dictionary.set(key, value);
+        }
+    }
+    Ok(dictionary)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageEdit {
+    /// Página del original, desde 0.
+    pub index: u32,
+    /// Grados a sumar: 0, 90, 180 o 270.
+    pub rotate: u16,
+}
+
+/// Arma un PDF con las páginas elegidas, en ese orden y con su giro.
+/// Las que no aparecen quedan afuera.
+pub fn edit(bytes: &[u8], pages: &[PageEdit]) -> Result<Vec<u8>, JobError> {
+    let mut document = load(bytes)?;
+    let originals: Vec<ObjectId> = document.get_pages().into_values().collect();
+    if pages.is_empty() {
+        return Err(JobError::Encode);
+    }
+
+    let pages_id = document.new_object_id();
+    let mut kids = Vec::with_capacity(pages.len());
+    let mut used = std::collections::HashSet::new();
+    for edit in pages {
+        let original = *originals.get(edit.index as usize).ok_or(JobError::Decode)?;
+        let mut dictionary = flatten(&document, original)?;
+        let current = dictionary
+            .get(b"Rotate")
+            .map(|value| number(&document, value))
+            .unwrap_or(0);
+        dictionary.set("Rotate", (current + i64::from(edit.rotate)).rem_euclid(360));
+        dictionary.set("Parent", pages_id);
+        // Una página repetida necesita su propio objeto.
+        let id = if used.insert(original) {
+            original
+        } else {
+            document.new_object_id()
+        };
+        document.objects.insert(id, Object::Dictionary(dictionary));
+        kids.push(Object::Reference(id));
+    }
+
+    let mut node = Dictionary::new();
+    node.set("Type", "Pages");
+    node.set("Count", kids.len() as i64);
+    node.set("Kids", kids);
+    document.objects.insert(pages_id, Object::Dictionary(node));
+    let catalog = document.catalog_mut().map_err(|_| JobError::Decode)?;
+    catalog.set("Pages", pages_id);
+    save(document)
+}
+
 /// Une los PDF en el orden recibido.
 pub fn merge(inputs: &[Vec<u8>]) -> Result<Vec<u8>, JobError> {
     let mut merged = Document::with_version("1.7");
@@ -113,17 +179,7 @@ pub fn merge(inputs: &[Vec<u8>]) -> Result<Vec<u8>, JobError> {
         // Las páginas pasan a colgar de un solo nodo: lo heredado se copia a cada una.
         let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
         for page in &pages {
-            let mut dictionary = document
-                .get_dictionary(*page)
-                .map_err(|_| JobError::Decode)?
-                .clone();
-            for key in INHERITED {
-                if !dictionary.has(key)
-                    && let Some(value) = inherited(&document, *page, key)
-                {
-                    dictionary.set(key, value);
-                }
-            }
+            let dictionary = flatten(&document, *page)?;
             document
                 .objects
                 .insert(*page, Object::Dictionary(dictionary));
@@ -272,6 +328,37 @@ pub mod tests {
         let back = rotate(&twice, Turn::Right).unwrap();
         assert_eq!(rotations(&back), [0, 0]);
         assert_eq!(page_texts(&back), ["1", "2"]);
+    }
+
+    #[test]
+    fn edit_reorders_turns_and_drops_pages() {
+        let edits = [
+            PageEdit {
+                index: 2,
+                rotate: 90,
+            },
+            PageEdit {
+                index: 0,
+                rotate: 0,
+            },
+        ];
+        let edited = edit(&sample(3), &edits).unwrap();
+        assert_eq!(page_texts(&edited), ["3", "1"]);
+        assert_eq!(rotations(&edited), [90, 0]);
+        let document = Document::load_mem(&edited).unwrap();
+        for page in document.get_pages().into_values() {
+            assert!(document.get_dictionary(page).unwrap().has(b"Resources"));
+        }
+    }
+
+    #[test]
+    fn edit_refuses_an_empty_result_or_a_missing_page() {
+        assert!(edit(&sample(2), &[]).is_err());
+        let missing = [PageEdit {
+            index: 5,
+            rotate: 0,
+        }];
+        assert!(edit(&sample(2), &missing).is_err());
     }
 
     #[test]

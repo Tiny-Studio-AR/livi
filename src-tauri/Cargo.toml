@@ -42,4 +42,9 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 
 [target."cfg(windows)".dependencies]
-windows = { version = "0.62", features = ["ApplicationModel"] }
+windows = { version = "0.62", features = [
+  "ApplicationModel",
+  "Data_Pdf",
+  "Storage_Streams",
+  "Win32_System_Com",
+] }

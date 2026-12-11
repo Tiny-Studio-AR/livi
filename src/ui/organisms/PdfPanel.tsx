@@ -7,6 +7,10 @@ import { ActionPanel } from './ActionPanel'
 
 type PdfPanelProps = {
   before?: ReactNode
+  /** Opciones extra debajo de la acción. */
+  after?: ReactNode
+  /** Resumen y estado propios de la acción, si los tiene (Páginas). */
+  status?: { summary: string; ready: boolean }
   choice: PdfChoice
   count: number
   running: boolean
@@ -18,6 +22,8 @@ type PdfPanelProps = {
 
 export const PdfPanel = ({
   before,
+  after,
+  status,
   choice,
   count,
   running,
@@ -28,12 +34,17 @@ export const PdfPanel = ({
 }: PdfPanelProps) => {
   const t = useT()
   const pdfs = count === 1 ? t('pdf.count.one') : t('pdf.count.many', count)
-  const ready = canRun(choice, count)
+  const ready = status ? status.ready : canRun(choice, count)
+  const summary = status
+    ? status.summary
+    : ready
+      ? t(`pdf.describe.${choice.action}`)
+      : t('pdf.describe.mergeNeedsTwo')
 
   return (
     <ActionPanel
       label={t('pdf.label')}
-      summary={ready ? t(`pdf.describe.${choice.action}`) : t('pdf.describe.mergeNeedsTwo')}
+      summary={summary}
       runLabel={t(`pdf.run.${choice.action}`, pdfs)}
       running={running}
       progress={progress}
@@ -53,6 +64,7 @@ export const PdfPanel = ({
               onValueChange={onAction}
             />
           </OptionField>
+          {after}
           {choice.action === 'rotate' && (
             <OptionField label={t('pdf.turn.label')}>
               <Segmented

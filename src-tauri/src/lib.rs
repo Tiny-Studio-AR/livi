@@ -3,6 +3,7 @@ mod images;
 mod jobs;
 mod launch;
 mod pdf;
+mod preview;
 mod store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -26,6 +27,9 @@ pub fn run() {
             jobs::process_images,
             jobs::process_pdfs,
             jobs::merge_pdfs,
+            jobs::edit_pdf,
+            preview::pdf_pages,
+            preview::pdf_thumbnail,
             launch::launch_files,
             store::distribution,
         ])
