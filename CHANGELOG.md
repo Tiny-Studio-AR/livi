@@ -4,6 +4,16 @@ What changes in each version of Livi. The format follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 0.1.1 - 2026-12-11
+
+### The app
+
+- The headings no longer carry 1, 2 and 3, and neither do the steps in How it
+  works.
+- Settings and How it works sit under the options column, which now reaches the
+  bottom of the window. They used to cross its edge.
+- In Spanish, the texts say "computadora" instead of "compu".
+
 ## 0.1.0 - 2026-12-11
 
 First version.

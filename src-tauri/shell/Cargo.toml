@@ -1,6 +1,6 @@
 [package]
 name = "livi-shell"
-version = "0.1.0"
+version = "0.1.1"
 description = "Comprimir con Livi en el menú del Explorador"
 authors = ["Tiny Studio <https://tinystudioar.com>"]
 license = "Apache-2.0"
