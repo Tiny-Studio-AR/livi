@@ -17,7 +17,7 @@ export const Welcome = ({ prefs, onPrefs, onDone }: WelcomeProps) => {
 
   return (
     <main className="flex h-full overflow-y-auto bg-canvas px-10 py-8">
-      <div className="m-auto grid w-full max-w-[60rem] grid-cols-2 items-center">
+      <div className="m-auto grid w-full max-w-[60rem] grid-cols-2 items-stretch">
         <section className="flex flex-col items-start pr-12">
           <Logo height={28} />
           <h1 className="mt-8 mb-0 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em] text-balance text-text">
@@ -42,7 +42,8 @@ export const Welcome = ({ prefs, onPrefs, onDone }: WelcomeProps) => {
           </span>
         </section>
 
-        <section className="flex flex-col gap-5 border-l border-line py-2 pl-12">
+        {/* El filete acompaña todo el alto de la columna de al lado. */}
+        <section className="flex flex-col justify-center gap-5 border-l border-line pl-12">
           <h2 className="m-0 text-[17px] font-semibold text-text">{t('how.title')}</h2>
           <HowSteps />
           <p className="m-0 border-t border-line pt-4 text-[13px] text-pretty text-text-soft">

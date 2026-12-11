@@ -13,6 +13,13 @@ What changes in each version of Livi. The format follows
 - Settings and How it works sit under the options column, which now reaches the
   bottom of the window. They used to cross its edge.
 - Discarding page changes, which cannot be undone, is now a red button.
+- A file that fails shows a warning icon, and a damaged image no longer says its
+  format is not supported.
+- The list header says "6 files", not just "6", and sizes read "1 MB" instead of
+  "1.0 MB".
+- Keep editing, in the discard dialog, goes back to the pages.
+- Undo and Redo sit side by side, and Ctrl + Z for a cleared list is in the help.
+- Dialogs dim the window with a flat veil, without blur.
 - In Spanish, the texts say "computadora" instead of "compu".
 
 ## 0.1.0 - 2026-12-11

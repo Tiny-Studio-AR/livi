@@ -81,7 +81,7 @@ export const AppLayout = ({
       </div>
       {panel && (
         <div
-          className={`flex shrink-0 items-center justify-between border-l border-line bg-sidebar px-2.5 ${OPTIONS_WIDTH}`}
+          className={`flex shrink-0 items-center justify-between border-l border-line bg-sidebar px-2 ${OPTIONS_WIDTH}`}
         >
           {footer.links}
         </div>

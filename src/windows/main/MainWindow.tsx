@@ -395,14 +395,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
       <div className="grid grid-cols-2 gap-2">
-        <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
-          {t('pages.turnAll')}
-        </Button>
         <Button onClick={pages.undo} disabled={!pages.canUndo || pages.saving}>
           {t('action.undo')}
         </Button>
         <Button onClick={pages.redo} disabled={!pages.canRedo || pages.saving}>
           {t('action.redo')}
+        </Button>
+        <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
+          {t('pages.turnAll')}
         </Button>
         <Button onClick={pages.reset} disabled={!pages.changed || pages.saving}>
           {t('pages.reset')}
@@ -470,7 +470,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     <>
       {title}
       <span className="truncate">
-        {shown.length} · {formatBytes(total, locale)}
+        {t(shown.length === 1 ? 'count.files.one' : 'count.files.many', shown.length)} ·{' '}
+        {formatBytes(total, locale)}
       </span>
     </>
   )
@@ -734,7 +735,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       <DiscardDialog
         name={pending && edited ? edited.name : null}
         closes={pending?.closes}
-        onKeep={() => setPending(null)}
+        onKeep={() => {
+          setPending(null)
+          setPickedGoal('pages')
+        }}
         onDiscard={() => pending?.action()}
       />
     </>

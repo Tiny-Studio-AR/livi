@@ -8,8 +8,9 @@ export const formatBytes = (bytes: number, locale: string) => {
     unit += 1
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1
+  // "1 MB", no "1,0 MB": el cero de más no dice nada.
   const number = value.toLocaleString(locale, {
-    minimumFractionDigits: digits,
+    minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   })
   return `${number} ${units[unit]}`

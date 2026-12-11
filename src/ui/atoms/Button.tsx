@@ -39,7 +39,7 @@ export const Button = ({
   <button
     type={type}
     className={cn(
-      'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control font-medium transition-colors duration-100 disabled:pointer-events-none',
+      'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control font-medium transition-colors duration-100 disabled:pointer-events-none [&_svg]:stroke-[1.75]',
       sizes[size],
       variants[variant],
       className,

@@ -31,6 +31,7 @@ export const HelpDialog = () => {
     ['Ctrl + V', 'help.key.paste'],
     ['Ctrl + Enter', 'help.key.run'],
     ['F6', 'help.key.region'],
+    ['Ctrl + Z', 'help.key.undoClear'],
     [t('help.combo.move'), 'help.key.move'],
   ]
   const pages: Keys = [
@@ -53,7 +54,7 @@ export const HelpDialog = () => {
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[4px]" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60" />
         <Dialog.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {

@@ -1,6 +1,15 @@
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ArrowUpRight, FileText, FolderOpen, GripVertical, Image, Type, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  CircleAlert,
+  FileText,
+  FolderOpen,
+  GripVertical,
+  Image,
+  Type,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { codecStore } from '@/lib/codecs'
 import type { FileKind } from '@/lib/ipc'
@@ -140,7 +149,11 @@ export const FileRow = ({
             {order}
           </span>
         )}
-        <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
+        {failure ? (
+          <CircleAlert className="size-[18px] shrink-0 stroke-[1.75] text-danger" aria-hidden />
+        ) : (
+          <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
+        )}
         <span className="flex min-w-0 flex-1 flex-col">
           <Tooltip content={path}>
             <span
@@ -170,7 +183,7 @@ export const FileRow = ({
             </span>
           ) : output ? (
             <Tooltip content={output.name}>
-              <span className="flex min-w-0 gap-1 text-[13px] text-text-muted">
+              <span className="flex min-w-0 gap-1 text-[13px] text-text-soft">
                 <span className="shrink-0">{t('files.savedAs')}</span>
                 <FileName name={output.name} />
               </span>

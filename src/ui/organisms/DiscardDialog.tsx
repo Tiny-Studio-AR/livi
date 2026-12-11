@@ -18,7 +18,7 @@ export const DiscardDialog = ({ name, closes, onKeep, onDiscard }: DiscardDialog
   return (
     <AlertDialog.Root open={name !== null} onOpenChange={(open) => !open && onKeep()}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[4px]" />
+        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60" />
         <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-panel border border-line bg-canvas p-5 shadow-float outline-none">
           <AlertDialog.Title className="m-0 text-[15px] font-medium text-balance text-text">
             {t('discard.title')}

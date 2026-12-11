@@ -32,7 +32,7 @@ export const Segmented = <T extends string>({
         key={option.value}
         value={option.value}
         disabled={option.disabled}
-        className="h-7 min-w-12 flex-[1_0_auto] rounded-[6px] px-3 text-[14px] whitespace-nowrap text-text-soft transition-colors duration-100 hover:text-text focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45 data-[state=on]:bg-canvas data-[state=on]:text-text data-[state=on]:shadow-raised dark:data-[state=on]:bg-text-muted/45"
+        className="h-7 min-w-12 flex-[1_0_auto] rounded-[6px] px-3 text-[14px] whitespace-nowrap text-text-soft transition-colors duration-100 hover:text-text focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60 data-[state=on]:bg-canvas data-[state=on]:text-text data-[state=on]:shadow-raised dark:data-[state=on]:bg-text-muted/45"
       >
         {option.label}
       </ToggleGroup.Item>
