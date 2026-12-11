@@ -4,12 +4,20 @@ import { cn } from '@/lib/cn'
 type AppLayoutProps = {
   banner?: ReactNode
   header?: ReactNode
+  panel?: ReactNode
   footer: ReactNode
   highlighted?: boolean
   children: ReactNode
 }
 
-export const AppLayout = ({ banner, header, footer, highlighted, children }: AppLayoutProps) => (
+export const AppLayout = ({
+  banner,
+  header,
+  panel,
+  footer,
+  highlighted,
+  children,
+}: AppLayoutProps) => (
   <div className="flex h-full flex-col bg-canvas">
     {banner}
     {header && (
@@ -25,6 +33,7 @@ export const AppLayout = ({ banner, header, footer, highlighted, children }: App
     >
       {children}
     </main>
+    {panel}
     <footer className="flex h-10 shrink-0 items-center justify-between gap-3 border-t border-line px-5">
       {footer}
     </footer>

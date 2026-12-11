@@ -1,6 +1,8 @@
 export { Button } from './Button'
 export { IconButton } from './IconButton'
+export { ProgressBar } from './ProgressBar'
 export { Segmented } from './Segmented'
 export { Select } from './Select'
+export { Spinner } from './Spinner'
 export { Switch } from './Switch'
 export { Tooltip, TooltipProvider } from './Tooltip'

@@ -23,13 +23,19 @@ pub fn files_from_args(args: &[String], cwd: &Path) -> Vec<String> {
         .filter(|arg| !arg.starts_with("--"))
         .map(|arg| {
             let path = Path::new(arg);
-            if path.is_absolute() { path.to_path_buf() } else { cwd.join(path) }
+            if path.is_absolute() {
+                path.to_path_buf()
+            } else {
+                cwd.join(path)
+            }
         })
         .filter(|path| path.is_file())
         .map(|path| path.to_string_lossy().into_owned())
         .collect()
 }
 
+/// Los archivos quedan en cola hasta que la ventana los pide: si la página todavía
+/// no cargó, el aviso se pierde pero los archivos no.
 pub fn forward(app: &AppHandle, args: &[String], cwd: &str) {
     let files = files_from_args(args, Path::new(cwd));
     if let Some(window) = app.get_webview_window("main") {
@@ -37,7 +43,8 @@ pub fn forward(app: &AppHandle, args: &[String], cwd: &str) {
         let _ = window.set_focus();
     }
     if !files.is_empty() {
-        let _ = app.emit("open-files", files);
+        app.state::<LaunchFiles>().0.lock().unwrap().extend(files);
+        let _ = app.emit("open-files", ());
     }
 }
 

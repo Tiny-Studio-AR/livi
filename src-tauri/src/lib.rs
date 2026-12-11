@@ -17,7 +17,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(launch::LaunchFiles::new(launch::files_from_args(&args, &cwd)))
+        .manage(launch::LaunchFiles::new(launch::files_from_args(
+            &args, &cwd,
+        )))
         .invoke_handler(tauri::generate_handler![
             files::inspect_files,
             jobs::process_images,

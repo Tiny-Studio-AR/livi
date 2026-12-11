@@ -4,9 +4,7 @@
 use std::io::Cursor;
 
 use image::imageops::FilterType;
-use image::{
-    DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Rgb, RgbImage,
-};
+use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Rgb, RgbImage};
 use serde::Deserialize;
 
 use crate::jobs::JobError;
@@ -82,7 +80,11 @@ pub fn process(input: &[u8], options: &ImageOptions) -> Result<Encoded, JobError
 
     let format = options.format.unwrap_or(source);
     let bytes = encode(&image, format, options.quality.clamp(1, 100))?;
-    Ok(Encoded { bytes, format, same_shape: format == source && !resized })
+    Ok(Encoded {
+        bytes,
+        format,
+        same_shape: format == source && !resized,
+    })
 }
 
 fn encode(image: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, JobError> {
@@ -111,7 +113,12 @@ fn encode(image: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, 
         Format::Avif => {
             let rgba = image.to_rgba8();
             image::codecs::avif::AvifEncoder::new_with_speed_quality(&mut out, 6, quality)
-                .write_image(&rgba, rgba.width(), rgba.height(), image::ExtendedColorType::Rgba8)
+                .write_image(
+                    &rgba,
+                    rgba.width(),
+                    rgba.height(),
+                    image::ExtendedColorType::Rgba8,
+                )
                 .map_err(|_| JobError::Encode)?;
         }
     }
@@ -155,12 +162,20 @@ mod tests {
     #[test]
     fn resize_keeps_proportion_and_never_enlarges() {
         let source = png(400, 200, 255);
-        let small = ImageOptions { format: None, quality: 80, max_side: Some(100) };
+        let small = ImageOptions {
+            format: None,
+            quality: 80,
+            max_side: Some(100),
+        };
         let out = process(&source, &small).unwrap();
         assert_eq!(dimensions(&out.bytes), (100, 50));
         assert!(!out.same_shape);
 
-        let big = ImageOptions { format: None, quality: 80, max_side: Some(4000) };
+        let big = ImageOptions {
+            format: None,
+            quality: 80,
+            max_side: Some(4000),
+        };
         let out = process(&source, &big).unwrap();
         assert_eq!(dimensions(&out.bytes), (400, 200));
         assert!(out.same_shape);
@@ -170,7 +185,11 @@ mod tests {
     fn converts_to_every_format() {
         let source = png(64, 48, 255);
         for format in [Format::Jpg, Format::Png, Format::Webp, Format::Avif] {
-            let options = ImageOptions { format: Some(format), quality: 70, max_side: None };
+            let options = ImageOptions {
+                format: Some(format),
+                quality: 70,
+                max_side: None,
+            };
             let out = process(&source, &options).unwrap();
             assert_eq!(out.format, format);
             assert!(!out.bytes.is_empty());
@@ -183,15 +202,30 @@ mod tests {
     #[test]
     fn transparent_pixels_turn_white_in_jpg() {
         let source = png(8, 8, 0);
-        let options = ImageOptions { format: Some(Format::Jpg), quality: 95, max_side: None };
+        let options = ImageOptions {
+            format: Some(Format::Jpg),
+            quality: 95,
+            max_side: None,
+        };
         let out = process(&source, &options).unwrap();
-        let pixel = image::load_from_memory(&out.bytes).unwrap().to_rgb8().get_pixel(4, 4).0;
+        let pixel = image::load_from_memory(&out.bytes)
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(4, 4)
+            .0;
         assert!(pixel.iter().all(|&c| c > 240), "{pixel:?}");
     }
 
     #[test]
     fn rejects_what_is_not_an_image() {
-        let options = ImageOptions { format: None, quality: 80, max_side: None };
-        assert!(matches!(process(b"%PDF-1.7", &options), Err(JobError::Unsupported)));
+        let options = ImageOptions {
+            format: None,
+            quality: 80,
+            max_side: None,
+        };
+        assert!(matches!(
+            process(b"%PDF-1.7", &options),
+            Err(JobError::Unsupported)
+        ));
     }
 }

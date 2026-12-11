@@ -1,35 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open } from '@tauri-apps/plugin-dialog'
+import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { formatBytes } from '@/lib/format'
 import { useT } from '@/lib/i18n'
-import { inspectFiles, launchFiles, type FileInfo } from '@/lib/ipc'
+import { defaultChoice, optionsFor, type ImageAction, type ImageChoice } from '@/lib/imageActions'
+import { launchFiles } from '@/lib/ipc'
 import { findUpdate } from '@/lib/update'
 import { Button } from '@/ui/atoms'
 import { Credit, DropZone, UpdateBar } from '@/ui/molecules'
-import { FileList } from '@/ui/organisms'
+import { FileList, ImagePanel } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
+import { useFileQueue } from './useFileQueue'
 
-const extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'avif', 'txt', 'md']
+const extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt', 'md']
 
 export const MainWindow = ({ locale }: { locale: string }) => {
   const t = useT()
-  const [files, setFiles] = useState<FileInfo[]>([])
-  const [skipped, setSkipped] = useState(0)
+  const queue = useFileQueue()
+  const { add } = queue
   const [over, setOver] = useState(false)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
-
-  const add = useCallback(async (paths: string[]) => {
-    if (!paths.length) return
-    const result = await inspectFiles(paths)
-    setSkipped(result.skipped)
-    setFiles((current) => {
-      const known = new Set(current.map((file) => file.path))
-      return [...current, ...result.files.filter((file) => !known.has(file.path))]
-    })
-  }, [])
+  const [choices, setChoices] = useState(defaultChoice)
+  const [action, setAction] = useState<ImageAction>('compress')
+  const choice = choices[action]
 
   useEffect(() => {
     const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
@@ -47,7 +43,7 @@ export const MainWindow = ({ locale }: { locale: string }) => {
 
   useEffect(() => {
     launchFiles().then(add)
-    const off = listen<string[]>('open-files', ({ payload }) => add(payload))
+    const off = listen('open-files', () => launchFiles().then(add))
     return () => {
       off.then((fn) => fn())
     }
@@ -65,15 +61,26 @@ export const MainWindow = ({ locale }: { locale: string }) => {
     if (picked) add(picked)
   }
 
-  const clear = () => {
-    setFiles([])
-    setSkipped(0)
-  }
+  const setChoice = (next: ImageChoice) =>
+    setChoices((current) => ({ ...current, [next.action]: next }))
+  const reveal = (path: string) => revealItemInDir(path).catch(() => undefined)
 
+  const { files, images, running, progress, saved, hasResults, skipped } = queue
   const total = files.reduce((sum, file) => sum + file.bytes, 0)
   const count = files.length === 1 ? t('files.count.one') : t('files.count.many', files.length)
-  const skippedNote =
-    skipped === 0 ? null : skipped === 1 ? t('files.skipped.one') : t('files.skipped.many', skipped)
+  const firstOutput = images.find((file) => file.outputPath)?.outputPath
+
+  const status = hasResults
+    ? saved > 0
+      ? t('result.saved', formatBytes(saved, locale))
+      : saved < 0
+        ? t('result.grew', formatBytes(-saved, locale))
+        : t('result.same')
+    : skipped === 1
+      ? t('files.skipped.one')
+      : skipped > 1
+        ? t('files.skipped.many', skipped)
+        : null
 
   return (
     <AppLayout
@@ -86,20 +93,41 @@ export const MainWindow = ({ locale }: { locale: string }) => {
               {count} · {formatBytes(total, locale)}
             </span>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" onClick={clear}>
+              <Button variant="ghost" onClick={queue.clear} disabled={running}>
                 {t('files.clear')}
               </Button>
-              <Button icon={<Plus className="size-4" />} onClick={pick}>
+              <Button icon={<Plus className="size-4" />} onClick={pick} disabled={running}>
                 {t('files.add')}
               </Button>
             </div>
           </>
         )
       }
+      panel={
+        images.length > 0 && (
+          <ImagePanel
+            choice={choice}
+            count={images.length}
+            running={running}
+            progress={progress}
+            onAction={setAction}
+            onChoice={setChoice}
+            onRun={() => queue.runImages(optionsFor(choice))}
+          />
+        )
+      }
       footer={
         <>
-          <span className="min-w-0 truncate text-[12px] text-text-soft" role="status">
-            {skippedNote}
+          <span
+            className="flex min-w-0 items-center gap-3 text-[12px] text-text-soft"
+            role="status"
+          >
+            <span className="truncate">{status}</span>
+            {hasResults && firstOutput && (
+              <Button size="sm" variant="ghost" onClick={() => reveal(firstOutput)}>
+                {t('result.reveal')}
+              </Button>
+            )}
           </span>
           <Credit />
         </>
@@ -111,7 +139,9 @@ export const MainWindow = ({ locale }: { locale: string }) => {
         <FileList
           files={files}
           locale={locale}
-          onRemove={(path) => setFiles((current) => current.filter((file) => file.path !== path))}
+          locked={running}
+          onReveal={reveal}
+          onRemove={queue.remove}
         />
       )}
     </AppLayout>

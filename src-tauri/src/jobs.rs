@@ -66,7 +66,10 @@ impl Progress {
                 ..Self::new(job_id, path, Status::Done)
             },
             Ok(None) => Self::new(job_id, path, Status::Unchanged),
-            Err(error) => Self { error: Some(error), ..Self::new(job_id, path, Status::Error) },
+            Err(error) => Self {
+                error: Some(error),
+                ..Self::new(job_id, path, Status::Error)
+            },
         }
     }
 }
@@ -90,7 +93,11 @@ pub fn candidate(input: &Path, extension: &str, attempt: u32) -> PathBuf {
 fn save_beside(input: &Path, extension: &str, bytes: &[u8]) -> Result<PathBuf, JobError> {
     for attempt in 1..1000 {
         let target = candidate(input, extension, attempt);
-        match OpenOptions::new().write(true).create_new(true).open(&target) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
             Ok(mut file) => {
                 if file.write_all(bytes).is_err() {
                     drop(file);
@@ -131,7 +138,10 @@ fn image_one(path: &str, options: &ImageOptions) -> Result<Option<Saved>, JobErr
         return Ok(None);
     }
     let target = save_beside(Path::new(path), out.format.extension(), &out.bytes)?;
-    Ok(Some(Saved { path: target, bytes: out.bytes.len() as u64 }))
+    Ok(Some(Saved {
+        path: target,
+        bytes: out.bytes.len() as u64,
+    }))
 }
 
 #[tauri::command]
@@ -159,8 +169,14 @@ mod tests {
     #[test]
     fn names_go_beside_the_original() {
         let input = Path::new("C:/fotos/viaje.png");
-        assert_eq!(candidate(input, "webp", 1), Path::new("C:/fotos/viaje-livi.webp"));
-        assert_eq!(candidate(input, "webp", 3), Path::new("C:/fotos/viaje-livi-3.webp"));
+        assert_eq!(
+            candidate(input, "webp", 1),
+            Path::new("C:/fotos/viaje-livi.webp")
+        );
+        assert_eq!(
+            candidate(input, "webp", 3),
+            Path::new("C:/fotos/viaje-livi-3.webp")
+        );
     }
 
     #[test]
@@ -170,14 +186,19 @@ mod tests {
         let input = dir.join("a.png");
         fs::write(dir.join("a-livi.jpg"), b"previo").unwrap();
 
-        let items: Vec<String> = (0..6).map(|_| input.to_string_lossy().into_owned()).collect();
+        let items: Vec<String> = (0..6)
+            .map(|_| input.to_string_lossy().into_owned())
+            .collect();
         for_each_parallel(&items, |_| {
             save_beside(&input, "jpg", b"nuevo").unwrap();
         });
 
         assert_eq!(fs::read(dir.join("a-livi.jpg")).unwrap(), b"previo");
         for n in 2..=7 {
-            assert_eq!(fs::read(dir.join(format!("a-livi-{n}.jpg"))).unwrap(), b"nuevo");
+            assert_eq!(
+                fs::read(dir.join(format!("a-livi-{n}.jpg"))).unwrap(),
+                b"nuevo"
+            );
         }
         fs::remove_dir_all(&dir).unwrap();
     }

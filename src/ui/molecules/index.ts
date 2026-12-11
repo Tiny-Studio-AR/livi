@@ -1,4 +1,6 @@
 export { Credit } from './Credit'
 export { DropZone } from './DropZone'
 export { FileRow } from './FileRow'
+export { OptionField } from './OptionField'
+export { SizeChange } from './SizeChange'
 export { UpdateBar } from './UpdateBar'
