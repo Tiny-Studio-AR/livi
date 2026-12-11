@@ -11,9 +11,16 @@ export type FileInfo = {
 
 export type Inspection = {
   files: FileInfo[]
-  skipped: number
+  /** Nombres de lo que no se agregó. */
+  skipped: string[]
 }
 
 export const inspectFiles = (paths: string[]) => invoke<Inspection>('inspect_files', { paths })
 
-export const launchFiles = () => invoke<string[]>('launch_files')
+/** Lo que llegó al abrir: archivos y si vinieron de "Comprimir con Livi". */
+export type Launch = { files: string[]; compress: boolean }
+
+export const launchFiles = () => invoke<Launch>('launch_files')
+
+/** Los archivos copiados en el Explorador, para pegarlos en la lista. */
+export const clipboardFiles = () => invoke<string[]>('clipboard_files')

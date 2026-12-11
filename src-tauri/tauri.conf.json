@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "Livi",
-        "width": 880,
-        "height": 620,
-        "minWidth": 560,
-        "minHeight": 420,
+        "width": 1100,
+        "height": 810,
+        "minWidth": 900,
+        "minHeight": 600,
         "center": true,
         "dragDropEnabled": true
       }
@@ -56,6 +56,10 @@
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer/hooks.nsh",
+        "sidebarImage": "installer/sidebar.bmp",
+        "headerImage": "installer/header.bmp",
+        "uninstallerHeaderImage": "installer/header.bmp",
         "uninstallerIcon": "icons/icon.ico",
         "languages": ["Spanish", "English"],
         "displayLanguageSelector": false

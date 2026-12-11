@@ -1,0 +1,27 @@
+[package]
+name = "livi-shell"
+version = "0.1.0"
+description = "Comprimir con Livi en el menú del Explorador"
+authors = ["Tiny Studio <https://tinystudioar.com>"]
+license = "Apache-2.0"
+edition = "2024"
+
+# DLL que Windows carga para el menú contextual (IExplorerCommand). La declara
+# el manifiesto del paquete; nada se escribe en el registro.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-core = "0.62"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_System_Com",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemServices",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+]

@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="228" fill="#0FA968"/>
-  <path d="M368 256h112v400h216v112H368z" fill="#fff"/>
+  <title>Livi</title>
+  <rect width="1024" height="1024" rx="224" fill="#0FA968"/>
+  <path d="M224 336L544 176L544 392L336 496L336 736L544 632L544 720L224 880ZM384 520L704 360L704 272L912 328L704 592L704 504L384 664Z" fill="#FFFFFF"/>
 </svg>

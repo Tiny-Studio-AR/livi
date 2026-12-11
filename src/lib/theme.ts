@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-
-export type Theme = 'auto' | 'light' | 'dark'
+import type { Theme } from '@/lib/prefs'
 
 const query = window.matchMedia('(prefers-color-scheme: dark)')
 

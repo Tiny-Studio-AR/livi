@@ -1,12 +1,100 @@
 # Changelog
 
-## Unreleased
+What changes in each version of Livi. The format follows
+[Keep a Changelog](https://keepachangelog.com) and versions follow
+[Semantic Versioning](https://semver.org).
 
-- Compress images with presets for WhatsApp, email and the web, or just make
-  them lighter.
-- Convert images between JPG, PNG, WebP and AVIF.
-- Resize many images at once by their longest side.
-- Each file shows its size before and after, and the total saved.
-- Results are saved next to the original with `-livi` in the name. Originals
-  are never overwritten.
-- Open PDF, images and text from File Explorer with Open with → Livi.
+## 0.1.0 - 2026-12-11
+
+First version.
+
+### Images
+
+- Compress with presets for WhatsApp, email and the web, or only make the file
+  lighter and keep its format and size. Adjust lets you choose the format, the
+  quality and the size by hand.
+- Convert between JPG, PNG, WebP and AVIF, or turn each image into its own
+  one-page PDF.
+- Resize many at once by their longest side, with ready-made sizes or your own.
+- Open JPG, PNG, WebP, AVIF, JFIF, BMP, GIF and TIFF, and HEIC photos from
+  phones. HEIC and AVIF open through the image extensions of Windows; if one is
+  missing, the file says which. Formats Livi cannot write come out as PNG or
+  JPG.
+- Compressing never saves a file heavier than the original: a screenshot that
+  would grow as a JPG stays in its own format.
+- Compressed JPG, PNG and WebP images keep their color profile.
+
+### PDF
+
+- Join PDFs and images into one PDF, in the order of the list and with the name
+  you choose. Each row shows its place in it.
+- Phone photos (HEIC, AVIF or a rotated JPG) go into the PDF as photos, not
+  uncompressed, so the PDF stays close to the weight of the originals.
+- Edit pages: see them, drag to reorder, rotate one or all, remove single pages
+  and save a new PDF. Pick several with a click (Shift for a range), open any
+  page in large and undo before saving.
+- Compress by recompressing the photos inside, in two levels. Text stays sharp,
+  and photos in print colors (CMYK) keep their colors.
+- Convert every page to JPG or PNG, split into one PDF per page, or turn the
+  text into Markdown.
+- Thumbnails of a long PDF load as you scroll. They come from the PDF reader
+  built into Windows.
+- A removed page leaves the PDF for good, even when bookmarks pointed to it.
+
+### Text
+
+- Turn PDFs and text files into Markdown: headings by text size, paragraphs,
+  lists and two-column pages in reading order. Headers and page numbers that
+  repeat are left out. Text files saved by Notepad keep their accents.
+
+### The app
+
+- One screen in three steps: your files on the left and, on the right, what do
+  you want to do and how, with a line under each option saying what it does and
+  the button at the bottom.
+- Each row says what will happen to that file before you run it, and why a file
+  is left out when the chosen action does not use it. A new format is promised
+  only when it is certain. With more than one kind of file, a filter works with
+  images, PDFs or text files only.
+- Adding files after a job keeps what was already saved and runs only the new
+  ones.
+- Clearing the list by mistake can be undone.
+- Every file shows its size before and after, and the total saved. Errors show
+  in full under the file name and say what to do next; the rest keep going.
+- Cancel a job while it runs. Files already saved stay and nothing is left half
+  written.
+- Continue with the result: the files just saved become the new list.
+- A welcome the first time, with the language, the theme and how Livi is used
+  in three steps.
+- Settings: language, theme, and saving new files next to the original or
+  always in one folder. If that folder is gone, Livi creates it again or says
+  so before working. Livi remembers what you chose last time.
+- Page changes that were not saved are never lost without asking: removing the
+  PDF, switching to another one or closing the window asks first.
+- Shortcuts: Ctrl+O to add, Ctrl+V to paste files copied in File Explorer,
+  Ctrl+Enter to run, F6 to jump between the list and the options. Editing
+  pages: Ctrl+A, Del, Esc, Ctrl+Z to undo and Ctrl+Y to redo.
+- Spanish and English, light and dark.
+
+### AI assistants
+
+- Livi works for an assistant through the Model Context Protocol: start it with
+  `--mcp` and it offers compress, convert, resize, join and edit pages as
+  tools. Same rules as the window: new files, originals untouched, no
+  connections. The assistant gets paths and sizes, never file contents.
+
+### Windows
+
+- Drop files or whole folders on the window.
+- Open with → Livi for PDFs, images and text files. If Livi is already open,
+  the files join the list.
+- Compress with Livi in the right-click menu of File Explorer, for images and
+  PDFs.
+
+### Privacy and safety
+
+- Everything runs on your computer. Livi has no accounts, analytics or
+  telemetry; the only connection is the GitHub version checking for updates.
+- The original is never overwritten. New files carry what was done in their
+  name (`-compressed`, `-joined`, `-pages`).
+- A damaged file cannot take the app down: it shows an error on its own row.

@@ -21,15 +21,19 @@ tauri-plugin-dialog = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "avif"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "avif", "bmp", "gif", "tiff"] }
 oxipng = { version = "10.2.1", default-features = false, features = ["parallel"] }
 webp = { version = "0.3.1", default-features = false }
+lopdf = { version = "0.48", default-features = false }
+encoding_rs = "0.8"
+flate2 = "1"
 
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# Sin abort: un PDF roto que hace fallar una librería no cierra la app (ver jobs::guarded).
+panic = "unwind"
 strip = true
 
 # En desarrollo las librerías van optimizadas: sin esto, AVIF tarda minutos por imagen.
@@ -41,4 +45,19 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 
 [target."cfg(windows)".dependencies]
-windows = { version = "0.62", features = ["ApplicationModel"] }
+windows = { version = "0.62", features = [
+  "ApplicationModel",
+  "Data_Pdf",
+  "Foundation",
+  "Graphics_Imaging",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_UI_Shell",
+] }
+
+# La DLL del menú del Explorador vive al lado y comparte el lockfile.
+[workspace]
+members = ["shell"]

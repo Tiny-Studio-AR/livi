@@ -21,6 +21,9 @@ so keeping it up to date is enough.
   locally.
 - **Originals stay as they are.** Results are written as new files next to the
   original. Livi never opens a file for writing if it already exists.
+- **Assistants get the same rules.** In `--mcp` mode Livi opens no connection:
+  it talks to the assistant that started it and nothing else, writes only new
+  files and answers with paths and sizes, never file contents.
 - **Signed updates.** Every update of the GitHub version is signed with a key
   only Tiny Studio holds. Livi checks that signature before installing anything.
   The Microsoft Store version is updated by the Store.
