@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useT } from '@/lib/i18n'
 import { installUpdate } from '@/lib/update'
-import { Button } from '@/ui/atoms'
+import { X } from 'lucide-react'
+import { Button, IconButton } from '@/ui/atoms'
 
-export const UpdateBar = ({ version }: { version: string }) => {
+export const UpdateBar = ({ version, onDismiss }: { version: string; onDismiss: () => void }) => {
   const t = useT()
   const [state, setState] = useState<'idle' | 'installing' | 'failed'>('idle')
 
@@ -17,9 +18,14 @@ export const UpdateBar = ({ version }: { version: string }) => {
       <span role="status" className="text-[14px] text-text">
         {state === 'failed' ? t('update.failed') : t('update.available', version)}
       </span>
-      <Button size="sm" variant="primary" disabled={state === 'installing'} onClick={install}>
-        {state === 'installing' ? t('update.installing') : t('update.install')}
-      </Button>
+      <span className="flex shrink-0 items-center gap-1">
+        <Button size="sm" variant="primary" disabled={state === 'installing'} onClick={install}>
+          {state === 'installing' ? t('update.installing') : t('update.install')}
+        </Button>
+        <IconButton label={t('files.dismiss')} onClick={onDismiss}>
+          <X />
+        </IconButton>
+      </span>
     </div>
   )
 }

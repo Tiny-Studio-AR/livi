@@ -59,7 +59,7 @@ export const SettingsDialog = ({
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[4px]" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60" />
         <Dialog.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {

@@ -18,7 +18,7 @@ import {
 } from '@/lib/goals'
 import { useT, type Translate } from '@/lib/i18n'
 import type { ImageFormat } from '@/lib/jobs'
-import { ChoiceList, Select, Slider, TextField } from '@/ui/atoms'
+import { ChoiceList, Segmented, Select, Slider, TextField } from '@/ui/atoms'
 import { PixelField } from '@/ui/molecules'
 import { ActionPanel, type ActionResult } from './ActionPanel'
 
@@ -26,9 +26,9 @@ import { ActionPanel, type ActionResult } from './ActionPanel'
  * paso antes, para que entren sin correr la columna en la ventana de siempre. */
 const GOAL_FOLDS = 680
 const STEP_FOLDS = 760
-/** Con imágenes y PDF a la vez hay dos grupos de opciones: las explicaciones de lo no
- * elegido van siempre al globito, para que todo entre sin correr la columna. */
-const ALWAYS = 100_000
+/** Con imágenes y PDF a la vez hay dos grupos de opciones: hasta este alto de ventana las
+ * explicaciones de lo no elegido van al globito, para que todo entre sin correr la columna. */
+const MIXED_FOLDS = 1000
 
 /** "2 imágenes y 1 PDF": los archivos que el objetivo va a tocar. */
 const naming = (goal: Goal, counts: Counts, t: Translate) => {
@@ -148,8 +148,8 @@ export const GoalPanel = ({
     onSettings({ ...settings, custom: { ...custom, ...next } })
   // Con imágenes y PDF a la vez, cada grupo dice de quién son sus opciones.
   const mixed = counts.image > 0 && counts.pdf > 0
-  const stepFolds = mixed ? ALWAYS : STEP_FOLDS
-  const goalFolds = mixed ? ALWAYS : GOAL_FOLDS
+  const stepFolds = mixed ? MIXED_FOLDS : STEP_FOLDS
+  const goalFolds = mixed ? MIXED_FOLDS : GOAL_FOLDS
 
   const how = (): ReactNode => {
     switch (goal) {
@@ -230,17 +230,35 @@ export const GoalPanel = ({
             )}
             {counts.pdf > 0 && (
               <Group label={mixed ? t('field.pdf') : undefined}>
-                <ChoiceList
-                  dense={stepFolds}
-                  label={t('field.pdf')}
-                  value={settings.level}
-                  options={levels.map((level) => ({
-                    value: level,
-                    label: t(`level.${level}`),
-                    hint: t(`hint.level.${level}`),
-                  }))}
-                  onValueChange={(level) => onSettings({ ...settings, level })}
-                />
+                {mixed ? (
+                  // Junto a las opciones de imágenes, las dos de PDF van en un renglón.
+                  <div className="flex flex-col gap-1.5 px-2.5">
+                    <Segmented
+                      label={t('field.pdf')}
+                      value={settings.level}
+                      options={levels.map((level) => ({
+                        value: level,
+                        label: t(`level.${level}`),
+                      }))}
+                      onValueChange={(level) => onSettings({ ...settings, level })}
+                    />
+                    <p className="m-0 text-[13px] text-pretty text-text-soft">
+                      {t(`hint.level.${settings.level}`)}
+                    </p>
+                  </div>
+                ) : (
+                  <ChoiceList
+                    dense={stepFolds}
+                    label={t('field.pdf')}
+                    value={settings.level}
+                    options={levels.map((level) => ({
+                      value: level,
+                      label: t(`level.${level}`),
+                      hint: t(`hint.level.${level}`),
+                    }))}
+                    onValueChange={(level) => onSettings({ ...settings, level })}
+                  />
+                )}
               </Group>
             )}
           </>
@@ -345,7 +363,7 @@ export const GoalPanel = ({
       {/* Mientras corre una tarea, las opciones quedan quietas. */}
       <fieldset
         disabled={running}
-        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 px-2.5 pt-3.5 pb-4 [scrollbar-gutter:stable]"
+        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 [@media(max-height:740px)]:pb-1 [@media(max-height:800px)]:gap-4 pt-3.5 pr-0 pb-4 pl-2.5 [scrollbar-gutter:stable]"
       >
         <Step title={t('step.goal')}>
           <ChoiceList

@@ -1,6 +1,16 @@
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ArrowUpRight, FileText, FolderOpen, GripVertical, Image, Type, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  CircleAlert,
+  FileText,
+  FolderOpen,
+  GripVertical,
+  Image,
+  RotateCw,
+  Type,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { codecStore } from '@/lib/codecs'
 import type { FileKind } from '@/lib/ipc'
@@ -64,6 +74,8 @@ type FileRowProps = {
   order?: number | null
   drag?: RowDrag
   onReveal?: () => void
+  /** Volver a intentar con este archivo, después de un error. */
+  onRetry?: () => void
   onRemove: () => void
 }
 
@@ -81,6 +93,7 @@ export const FileRow = ({
   order,
   drag,
   onReveal,
+  onRetry,
   onRemove,
 }: FileRowProps) => {
   const t = useT()
@@ -140,7 +153,11 @@ export const FileRow = ({
             {order}
           </span>
         )}
-        <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
+        {failure ? (
+          <CircleAlert className="size-[18px] shrink-0 stroke-[1.75] text-danger" aria-hidden />
+        ) : (
+          <Icon className="size-[18px] shrink-0 stroke-[1.75] text-text-muted" aria-hidden />
+        )}
         <span className="flex min-w-0 flex-1 flex-col">
           <Tooltip content={path}>
             <span
@@ -170,7 +187,7 @@ export const FileRow = ({
             </span>
           ) : output ? (
             <Tooltip content={output.name}>
-              <span className="flex min-w-0 gap-1 text-[13px] text-text-muted">
+              <span className="flex min-w-0 gap-1 text-[13px] text-text-soft">
                 <span className="shrink-0">{t('files.savedAs')}</span>
                 <FileName name={output.name} />
               </span>
@@ -183,6 +200,13 @@ export const FileRow = ({
         <span className="max-w-52 shrink-0 text-right">{result}</span>
       </span>
       <span className="flex w-16 shrink-0 justify-end">
+        {failure && onRetry && (
+          <Tooltip content={t('files.retry')} side="left">
+            <IconButton label={t('files.retry')} onClick={onRetry} disabled={locked}>
+              <RotateCw />
+            </IconButton>
+          </Tooltip>
+        )}
         {onReveal && (
           <Tooltip content={t('files.reveal')} side="left">
             <IconButton label={t('files.reveal')} onClick={onReveal}>

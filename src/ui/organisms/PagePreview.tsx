@@ -65,7 +65,7 @@ export const PagePreview = ({
   return (
     <Dialog.Root open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[4px]" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60" />
         <Dialog.Content
           aria-describedby={undefined}
           onKeyDown={(event) => {

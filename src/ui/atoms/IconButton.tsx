@@ -20,7 +20,7 @@ export const IconButton = ({
     aria-label={label}
     aria-pressed={active || undefined}
     className={cn(
-      'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-100 disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[18px] [&_svg]:stroke-[1.75]',
+      'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:stroke-[1.75]',
       active ? 'bg-subtle text-text' : 'text-text-soft hover:bg-subtle hover:text-text',
       className,
     )}

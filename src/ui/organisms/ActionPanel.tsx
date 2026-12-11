@@ -37,13 +37,16 @@ export const ActionPanel = ({
   const finished = !running && result ? result : null
 
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-t border-line px-5 pt-4 pb-5">
+    <div className="flex shrink-0 flex-col gap-3 border-t border-line px-5 pt-4 pb-5 [@media(max-height:740px)]:pt-3 [@media(max-height:740px)]:pb-4">
       {!finished && !running && (
         <p className="m-0 text-[13px] text-pretty text-text-soft">{summary}</p>
       )}
       <p
         role="status"
-        className={cn('m-0 text-[15px] font-medium text-pretty text-text', !finished && 'sr-only')}
+        className={cn(
+          'm-0 text-[16px] leading-snug font-semibold text-pretty text-text',
+          !finished && 'sr-only',
+        )}
       >
         {finished?.text}
       </p>

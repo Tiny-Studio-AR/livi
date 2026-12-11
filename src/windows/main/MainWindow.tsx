@@ -269,6 +269,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         : new Set(shown.map((file) => file.path))
     queue.run(stepsFor(goal, settings, t, prefs.dest, joinName), only)
   }
+  /** Vuelve a intentar con un solo archivo, con lo que está elegido ahora. */
+  const retry = (path: string) => {
+    if (!goal || goal === 'pages' || running) return
+    setRan(goal)
+    queue.run(stepsFor(goal, settings, t, prefs.dest, joinName), new Set([path]))
+  }
   const pickFilter = (next: FileKind | 'all') => {
     forget()
     setFilter(next)
@@ -395,14 +401,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
       <div className="grid grid-cols-2 gap-2">
-        <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
-          {t('pages.turnAll')}
-        </Button>
         <Button onClick={pages.undo} disabled={!pages.canUndo || pages.saving}>
           {t('action.undo')}
         </Button>
         <Button onClick={pages.redo} disabled={!pages.canRedo || pages.saving}>
           {t('action.redo')}
+        </Button>
+        <Button onClick={pages.turnAll} disabled={pages.saving || !pages.kept.length}>
+          {t('pages.turnAll')}
         </Button>
         <Button onClick={pages.reset} disabled={!pages.changed || pages.saving}>
           {t('pages.reset')}
@@ -448,7 +454,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   const title = (
     <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
-      {t('files.title')}
+      {t(editing ? 'files.title.pages' : 'files.title')}
     </h1>
   )
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
@@ -464,13 +470,15 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     <>
       {title}
       <span className="truncate">{pagesFile.name}</span>
-      <span className="shrink-0">· {pageCount}</span>
+      <span aria-hidden>·</span>
+      <span className="shrink-0">{pageCount}</span>
     </>
   ) : (
     <>
       {title}
       <span className="truncate">
-        {shown.length} · {formatBytes(total, locale)}
+        {t(shown.length === 1 ? 'count.files.one' : 'count.files.many', shown.length)} ·{' '}
+        {formatBytes(total, locale)}
       </span>
     </>
   )
@@ -549,14 +557,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   return (
     <>
       <AppLayout
-        banner={updateVersion && <UpdateBar version={updateVersion} />}
+        banner={
+          updateVersion && (
+            <UpdateBar version={updateVersion} onDismiss={() => setUpdateVersion(null)} />
+          )
+        }
         highlighted={over}
-        brand={<Logo />}
-        side={files.length === 0 && <EmptyQueue />}
         header={
-          files.length === 0 ? (
-            <span className="text-[14px] text-text-muted">{t('files.none')}</span>
-          ) : (
+          files.length > 0 && (
             <>
               <span className="flex min-w-0 items-baseline gap-2 truncate text-[14px] text-text-soft tabular-nums">
                 {heading}
@@ -646,7 +654,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           </>
         }
         panel={
-          goal && (
+          goal ? (
             <GoalPanel
               goals={goals}
               goal={goal}
@@ -670,10 +678,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               onRun={editing ? pages.save : run}
               onCancel={queue.cancel}
             />
+          ) : (
+            <EmptyQueue />
           )
         }
         footer={{
-          brand: files.length > 0 ? <Logo /> : <span />,
+          brand: <Logo />,
           links: (
             <>
               <SettingsDialog
@@ -716,13 +726,17 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               locked={running}
               active={(kind) => goal !== null && touches(goal, kind)}
               plan={(file) =>
-                goal && (ready || !touches(goal, file.kind))
-                  ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
-                  : undefined
+                // Lo que se haga con este PDF no lleva las páginas que todavía no se guardaron.
+                unsaved && file.path === edited?.path
+                  ? t('plan.unsaved')
+                  : goal && (ready || !touches(goal, file.kind))
+                    ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
+                    : undefined
               }
               numbered={goal === 'join'}
               onMove={queue.move}
               onReveal={reveal}
+              onRetry={goal && goal !== 'join' ? retry : undefined}
               onRemove={remove}
             />
             {!running && (
@@ -734,8 +748,15 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       <DiscardDialog
         name={pending && edited ? edited.name : null}
         closes={pending?.closes}
-        onKeep={() => setPending(null)}
-        onDiscard={() => pending?.action()}
+        onKeep={() => {
+          setPending(null)
+          setPickedGoal('pages')
+        }}
+        onDiscard={() => {
+          const action = pending?.action
+          setPending(null)
+          action?.()
+        }}
       />
     </>
   )
