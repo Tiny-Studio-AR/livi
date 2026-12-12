@@ -4,7 +4,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, Plus, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import {
   canRun,
@@ -36,6 +37,7 @@ import {
   PageGrid,
   SettingsDialog,
   TextCanvas,
+  TightDialog,
   Welcome,
 } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
@@ -79,8 +81,10 @@ const inks: { key: 'black' | 'blue' | 'red'; color: Rgb }[] = [
   { key: 'red', color: [0.75, 0.1, 0.1] },
 ]
 
-/** Cuánto se puede acercar la página al editar texto. */
-const zooms = [1, 1.25, 1.5, 2, 3]
+/** Cuánto se puede acercar la página al editar texto: `page` la deja entera a la vista, 1
+ * la ajusta al ancho. */
+type Zoom = number | 'page'
+const zooms: Zoom[] = ['page', 1, 1.25, 1.5, 2, 3]
 
 const sameColor = (a: Rgb, b: Rgb) => a.every((part, index) => Math.abs(part - b[index]) < 0.01)
 
@@ -129,7 +133,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     color: [0, 0, 0],
   })
   // Cuánto se acerca la página al editar texto, y los textos que no entran en su lugar.
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useState<Zoom>(1)
+  // La página como era, para comparar antes de guardar.
+  const [showOriginal, setShowOriginal] = useState(false)
+  // Se pidió guardar con textos que no entran: se pregunta antes.
+  const [tight, setTight] = useState(0)
   // Por página, porque cada página se mide cuando está a la vista.
   const [overflowByPage, setOverflowByPage] = useState<Record<number, string[]>>({})
   // El número de página mientras se escribe.
@@ -405,6 +413,26 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       ready: !text.saving,
     }
   }
+  const seeingOriginal = showOriginal && text.changed
+  const saveText = () => {
+    if (overflow.length) setTight(overflow.length)
+    else text.save()
+  }
+  // Revisar lleva al primer texto que no entra, en su página.
+  const reviewTight = () => {
+    setTight(0)
+    const first = text.boxes.find((one) => overflow.includes(one.id))
+    if (!first) return
+    setShowOriginal(false)
+    text.goTo(first.page)
+    text.setSelected(first.id)
+    // En la misma página el campo ya estaba elegido: el foco se lleva a mano.
+    window.setTimeout(() =>
+      document.querySelector<HTMLTextAreaElement>(`[data-box="${first.id}"]`)?.focus(),
+    )
+  }
+  const toggleZoom = () => setZoom((current) => (current === 1 ? 'page' : 1))
+  const zoomLabel = zoom === 'page' ? t('write.zoom.page') : t('percent', Math.round(zoom * 100))
   const goToTyped = () => {
     const typed = Number(pageDraft)
     if (pageDraft && typed >= 1) text.goTo(Math.min(typed, text.total) - 1)
@@ -520,19 +548,22 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     </div>
   )
 
-  // El segundo paso de Editar texto: cómo se ve el texto elegido y cómo volver atrás.
+  // El segundo paso de Editar texto: cómo se ve el texto elegido, o el próximo, y cómo
+  // volver atrás.
   const box = text.boxes.find((one) => one.id === text.selected)
-  const styleBox = (patch: Partial<BoxStyle>) => {
-    if (!box) return
-    text.update(box.id, patch)
-    setWriteStyle((style) => ({ ...style, ...patch }))
+  const styled: BoxStyle = box ?? writeStyle
+  // Lo que se elige sin un texto elegido vale para el próximo; con uno, también.
+  const styleBox = (patch: Partial<BoxStyle>, onlyThis = false) => {
+    if (box) text.update(box.id, patch)
+    if (!onlyThis) setWriteStyle((style) => ({ ...style, ...patch }))
   }
   // Una línea del PDF conserva siempre su color entre las opciones.
   const original = box && box.replaces !== null ? text.text?.spans[box.replaces] : undefined
   const ink =
-    original && sameColor(original.color, box?.color ?? [0, 0, 0])
+    original && sameColor(original.color, styled.color)
       ? 'original'
-      : (inks.find((one) => box && sameColor(one.color, box.color))?.key ?? 'original')
+      : (inks.find((one) => sameColor(one.color, styled.color))?.key ??
+        (original ? 'original' : 'black'))
   // La letra que se usa en lugar de la del PDF, si es otra.
   const swapped = original && !/arial|helvetica|times|courier|liberation/i.test(original.font)
   const sizeValue = Number((sizeDraft ?? '').replace(',', '.'))
@@ -552,8 +583,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   }
   const addText = () => {
     if (!text.text && !text.textFailed) return
+    setShowOriginal(false)
     text.addFree(writeStyle, text.points, text.points / (text.ratio ?? 0.77))
   }
+  const note = 'm-0 rounded-control border border-line-strong p-3 text-[13px] text-pretty text-text'
   const writeStep: ReactNode = (
     <div className="flex flex-col gap-3 px-2.5">
       {pdfs.length > 1 && pagesFile && (
@@ -565,26 +598,26 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         />
       )}
       {!prefs.legalSeen && (
-        <div
-          role="note"
-          className="flex flex-col gap-2 rounded-control border border-line-strong p-3"
-        >
-          <p className="m-0 text-[13px] text-pretty text-text">{t('write.legal')}</p>
+        <div role="note" className={cn(note, 'flex flex-col gap-2')}>
+          <p className="m-0">{t('write.legal')}</p>
           <Button className="self-start" onClick={() => onPrefs({ legalSeen: true })}>
             {t('write.legal.ok')}
           </Button>
         </div>
       )}
+      {text.text?.signed && (
+        <p role="note" className={note}>
+          {t('write.signed')}
+        </p>
+      )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">
         {text.textFailed || text.text?.spans.length === 0 ? t('write.noText') : t('describe.write')}
       </p>
-      <Button
-        icon={<Plus className="size-4" />}
-        onClick={addText}
-        disabled={text.saving || (!text.text && !text.textFailed)}
-      >
-        {t('write.add')}
-      </Button>
+      {(text.text?.turned ?? 0) > 0 && (
+        <p role="note" className="m-0 text-[13px] text-pretty text-text-soft">
+          {t('write.turned')}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
           {t('action.undo')}
@@ -593,89 +626,129 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           {t('action.redo')}
         </Button>
       </div>
-      {box ? (
-        <>
-          <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-            <span className="text-[13px] text-text-soft">{t('write.font')}</span>
-            <Segmented<Family>
-              label={t('write.font')}
-              value={box.family}
-              options={families}
-              onValueChange={(family) => styleBox({ family })}
-            />
-            {swapped && (
-              <p className="col-start-2 m-0 -mt-1 text-[13px] text-pretty text-text-muted">
-                {t('write.fontNote', original.font)}
-              </p>
-            )}
-            <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
-            <Segmented<'regular' | 'bold'>
-              label={t('write.weight')}
-              value={box.bold ? 'bold' : 'regular'}
-              options={[
-                { value: 'regular', label: t('write.regular') },
-                { value: 'bold', label: t('write.bold') },
-              ]}
-              onValueChange={(weight) => styleBox({ bold: weight === 'bold' })}
-            />
-            <span className="text-[13px] text-text-soft">{t('write.size')}</span>
-            <TextField
-              label={t('write.size')}
-              value={sizeDraft ?? (Math.round(box.size * 10) / 10).toLocaleString(locale)}
-              unit="pt"
-              inputMode="decimal"
-              maxLength={5}
-              onValueChange={typeSize}
-              onBlur={leaveSize}
-              aria-invalid={sizeWrong || undefined}
-            />
-            {sizeWrong && (
-              <p className="col-start-2 m-0 -mt-1 text-[13px] text-danger">
-                {t('write.size.range', sizeRange)}
-              </p>
-            )}
-            <span className="text-[13px] text-text-soft">{t('write.color')}</span>
-            <Segmented<'original' | 'black' | 'blue' | 'red'>
-              label={t('write.color')}
-              value={ink}
-              options={[
-                ...(original
-                  ? [{ value: 'original' as const, label: t('write.color.original') }]
-                  : []),
-                ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
-              ]}
-              onValueChange={(key) => {
-                const chosen =
-                  key === 'original' ? original?.color : inks.find((one) => one.key === key)?.color
-                if (chosen) styleBox({ color: chosen })
-              }}
-            />
-          </div>
-          {overflow.includes(box.id) && (
-            <p role="status" className="m-0 text-[13px] text-pretty text-danger">
-              {t('write.overflow')}
-            </p>
-          )}
-          {unwritable(box.text).length > 0 && (
-            <p role="status" className="m-0 text-[13px] text-pretty text-danger">
-              {t('write.unwritable', unwritable(box.text).join(' '))}
-            </p>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            {box.replaces !== null && (
-              <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
-                {t('write.clearLine')}
+      {text.total > 1 && text.pageList.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] text-text-soft">{t('write.changedPages')}</span>
+          <div className="flex flex-wrap gap-1">
+            {text.pageList.map((index) => (
+              <Button
+                key={index}
+                size="sm"
+                variant={index === text.page ? 'primary' : 'secondary'}
+                aria-label={t('write.goPage', index + 1)}
+                aria-current={index === text.page ? 'page' : undefined}
+                className="min-w-8 tabular-nums"
+                onClick={() => text.goTo(index)}
+              >
+                {index + 1}
               </Button>
-            )}
-            <Button
-              className={box.replaces === null ? 'col-span-2' : undefined}
-              onClick={() => text.remove(box.id)}
-            >
-              {t(box.replaces === null ? 'write.remove' : 'write.restore')}
-            </Button>
+            ))}
           </div>
-        </>
-      ) : null}
+        </div>
+      )}
+      <section
+        aria-labelledby="write-style"
+        className="flex flex-col gap-3 border-t border-line pt-3"
+      >
+        <h2 id="write-style" className="m-0 text-[14px] font-medium text-text">
+          {t(box ? 'write.style.picked' : 'write.style.new')}
+        </h2>
+        <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+          <span className="text-[13px] text-text-soft">{t('write.font')}</span>
+          <Segmented<Family>
+            label={t('write.font')}
+            value={styled.family}
+            options={families}
+            onValueChange={(family) => styleBox({ family })}
+          />
+          {swapped && (
+            <p className="col-start-2 m-0 -mt-1 text-[13px] text-pretty text-text-muted">
+              {t('write.fontNote', original.font)}
+            </p>
+          )}
+          <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
+          <Segmented<'regular' | 'bold'>
+            label={t('write.weight')}
+            value={styled.bold ? 'bold' : 'regular'}
+            options={[
+              { value: 'regular', label: t('write.regular') },
+              { value: 'bold', label: t('write.bold') },
+            ]}
+            onValueChange={(weight) => styleBox({ bold: weight === 'bold' })}
+          />
+          <span className="text-[13px] text-text-soft">{t('write.size')}</span>
+          <TextField
+            label={t('write.size')}
+            value={sizeDraft ?? (Math.round(styled.size * 10) / 10).toLocaleString(locale)}
+            unit="pt"
+            inputMode="decimal"
+            maxLength={5}
+            onValueChange={typeSize}
+            onBlur={leaveSize}
+            aria-invalid={sizeWrong || undefined}
+          />
+          {sizeWrong && (
+            <p className="col-start-2 m-0 -mt-1 text-[13px] text-danger">
+              {t('write.size.range', sizeRange)}
+            </p>
+          )}
+          <span className="text-[13px] text-text-soft">{t('write.color')}</span>
+          <Segmented<'original' | 'black' | 'blue' | 'red'>
+            label={t('write.color')}
+            value={ink}
+            options={[
+              ...(original
+                ? [{ value: 'original' as const, label: t('write.color.original') }]
+                : []),
+              ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
+            ]}
+            onValueChange={(key) => {
+              // El color de una línea del PDF es solo suyo: el próximo texto no lo hereda.
+              if (key === 'original') {
+                if (original) styleBox({ color: original.color }, true)
+                return
+              }
+              const chosen = inks.find((one) => one.key === key)?.color
+              if (chosen) styleBox({ color: chosen })
+            }}
+          />
+        </div>
+        {box ? (
+          <>
+            {overflow.includes(box.id) && (
+              <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+                {t('write.overflow')}
+              </p>
+            )}
+            {unwritable(box.text).length > 0 && (
+              <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+                {t('write.unwritable', unwritable(box.text).join(' '))}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {box.replaces !== null && (
+                <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
+                  {t('write.clearLine')}
+                </Button>
+              )}
+              <Button
+                className={box.replaces === null ? 'col-span-2' : undefined}
+                onClick={() => text.remove(box.id)}
+              >
+                {t(box.replaces === null ? 'write.remove' : 'write.restore')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <Button
+            icon={<Plus className="size-4" />}
+            onClick={addText}
+            disabled={text.saving || (!text.text && !text.textFailed)}
+          >
+            {t('write.add')}
+          </Button>
+        )}
+      </section>
       {prefs.legalSeen && (
         <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
           {t('write.legal.short')}
@@ -806,7 +879,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         if (!ready || running || pages.saving || text.saving || (result && !rest)) return
         event.preventDefault()
         if (editing) pages.save()
-        else if (writing) text.save()
+        else if (writing) saveText()
         else run()
         break
       case 'selectAll':
@@ -836,7 +909,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       case 'zoomFit':
         if (!writing) return
         event.preventDefault()
-        if (shortcut === 'zoomFit') setZoom(1)
+        if (shortcut === 'zoomFit') toggleZoom()
         else zoomBy(shortcut === 'zoomIn' ? 1 : -1)
         break
       case 'previous':
@@ -891,6 +964,21 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 </span>
               ) : writing ? (
                 <span className="flex shrink-0 items-center gap-1 text-[14px] text-text-soft tabular-nums">
+                  <Tooltip content={t('write.original')} side="bottom">
+                    <IconButton
+                      label={t('write.original')}
+                      active={seeingOriginal}
+                      aria-pressed={seeingOriginal}
+                      disabled={!text.changed}
+                      onClick={() => {
+                        if (!seeingOriginal) text.unselect()
+                        setShowOriginal(!seeingOriginal)
+                      }}
+                    >
+                      <Eye />
+                    </IconButton>
+                  </Tooltip>
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                   <Tooltip content={t('write.zoomOut')} side="bottom">
                     <IconButton
                       label={t('write.zoomOut')}
@@ -900,14 +988,17 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                       <ZoomOut />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip content={t('write.zoomFit')} side="bottom">
+                  <Tooltip
+                    content={t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')}
+                    side="bottom"
+                  >
                     <button
                       type="button"
-                      onClick={() => setZoom(1)}
-                      aria-label={`${t('write.zoomFit')} (${t('percent', Math.round(zoom * 100))})`}
-                      className="h-8 w-12 rounded-control text-center hover:bg-subtle hover:text-text"
+                      onClick={toggleZoom}
+                      aria-label={`${t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')} (${zoomLabel})`}
+                      className="h-8 w-14 rounded-control text-center hover:bg-subtle hover:text-text"
                     >
-                      {t('percent', Math.round(zoom * 100))}
+                      {zoomLabel}
                     </button>
                   </Tooltip>
                   <Tooltip content={t('write.zoomIn')} side="bottom">
@@ -932,7 +1023,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                         </IconButton>
                       </Tooltip>
                       <label className="flex items-center gap-1.5">
-                        <span>{t('write.pageLabel')}</span>
+                        <span className="sr-only">{t('write.pageLabel')}</span>
                         <input
                           value={pageDraft ?? String(text.page + 1)}
                           inputMode="numeric"
@@ -1067,7 +1158,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               result={result}
               onGoal={pickGoal}
               onSettings={changeSettings}
-              onRun={editing ? pages.save : writing ? text.save : run}
+              onRun={editing ? pages.save : writing ? saveText : run}
               onCancel={queue.cancel}
             />
           ) : (
@@ -1117,10 +1208,16 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             onSelect={text.setSelected}
             onAdd={(x, y) => text.addAt(x, y, writeStyle)}
             onReplace={text.replace}
-            onText={(id, value) => text.update(id, { text: value }, `text:${id}`)}
+            // De a palabras: Deshacer saca la última, no todo lo escrito de una vez.
+            onText={(id, value) =>
+              text.update(id, { text: value }, `text:${id}:${value.split(/\s+/).length}`)
+            }
             onMove={(id, x, y) => text.update(id, { x, y }, `move:${id}`)}
             zoom={zoom}
+            original={seeingOriginal}
             onZoom={zoomBy}
+            onUndo={text.undo}
+            onRedo={text.redo}
             onOverflow={(ids) => setOverflowByPage((all) => ({ ...all, [text.page]: ids }))}
             onUnselect={text.unselect}
           />
@@ -1165,6 +1262,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           </>
         )}
       </AppLayout>
+      <TightDialog
+        count={tight}
+        onReview={reviewTight}
+        onSave={() => {
+          setTight(0)
+          text.save()
+        }}
+      />
       <DiscardDialog
         name={pending ? ((pending.goal === 'pages' ? edited : texted)?.name ?? '') : null}
         closes={pending?.closes}

@@ -50,6 +50,10 @@ pub struct PageText {
     pub width: f32,
     pub height: f32,
     pub spans: Vec<Span>,
+    /// Cuántos pedazos de texto girado se saltearon: no se pueden cambiar.
+    pub turned: usize,
+    /// El PDF tiene firma digital: al guardar, la firma deja de valer.
+    pub signed: bool,
 }
 
 /// Un texto para escribir. Con `replaces`, ocupa el lugar de ese tramo de la página,
@@ -231,14 +235,16 @@ struct Cut {
     kern: f32,
 }
 
-/// Los tramos de texto que se ven derechos en la página, de arriba hacia abajo.
+/// Los tramos de texto que se ven derechos en la página, de arriba hacia abajo,
+/// y cuántos pedazos con letras quedaron afuera por estar girados.
 /// El número de cada uno en la lista es lo que lo nombra al guardar.
 fn spans_of<'a>(
     document: &'a Document,
     page: ObjectId,
     view: View,
     cache: &mut FontCache<'a>,
-) -> Vec<Found> {
+) -> (Vec<Found>, usize) {
+    let mut turned = 0;
     let mut pieces: Vec<Piece> = markdown::page_pieces(document, page, cache)
         .into_iter()
         .filter_map(|piece| {
@@ -255,6 +261,9 @@ fn spans_of<'a>(
             let upright =
                 run > 0.0 && rise.abs() <= run * 0.02 && up < 0.0 && lean.abs() <= -up * 0.02;
             if !upright {
+                if !piece.text.trim().is_empty() {
+                    turned += 1;
+                }
                 return None;
             }
             let (end, _) = view.to_display(piece.end, piece.end_y);
@@ -333,7 +342,47 @@ fn spans_of<'a>(
             });
         }
     }
-    found
+    (found, turned)
+}
+
+/// Si el PDF trae una firma digital: la marca del formulario o un campo de firma lleno.
+fn signed(document: &Document) -> bool {
+    fn deref<'a>(document: &'a Document, object: &'a Object) -> Option<&'a Object> {
+        document.dereference(object).ok().map(|(_, found)| found)
+    }
+    let resolve = |object| deref(document, object);
+    let Some(form) = document
+        .catalog()
+        .ok()
+        .and_then(|catalog| catalog.get(b"AcroForm").ok())
+        .and_then(resolve)
+        .and_then(|form| form.as_dict().ok())
+    else {
+        return false;
+    };
+    let flags = form
+        .get(b"SigFlags")
+        .ok()
+        .and_then(resolve)
+        .and_then(|flags| flags.as_i64().ok())
+        .unwrap_or(0);
+    if flags & 1 != 0 {
+        return true;
+    }
+    let fields = form
+        .get(b"Fields")
+        .ok()
+        .and_then(resolve)
+        .and_then(|fields| fields.as_array().ok());
+    fields.is_some_and(|fields| {
+        fields.iter().filter_map(resolve).any(|field| {
+            field.as_dict().is_ok_and(|field| {
+                field.get(b"FT").ok().and_then(|kind| kind.as_name().ok())
+                    == Some(b"Sig".as_slice())
+                    && field.has(b"V")
+            })
+        })
+    })
 }
 
 fn pages_of(document: &Document) -> Vec<ObjectId> {
@@ -346,15 +395,15 @@ pub fn page_text(bytes: &[u8], index: usize) -> Result<PageText, JobError> {
     let page = *pages_of(&document).get(index).ok_or(JobError::Decode)?;
     let view = View::of(&document, page);
     let mut cache = FontCache::new();
-    let spans = spans_of(&document, page, view, &mut cache)
-        .into_iter()
-        .map(|found| found.span)
-        .collect();
+    let (found, turned) = spans_of(&document, page, view, &mut cache);
+    let spans = found.into_iter().map(|found| found.span).collect();
     let (width, height) = view.size();
     Ok(PageText {
         width,
         height,
         spans,
+        turned,
+        signed: signed(&document),
     })
 }
 
@@ -563,7 +612,7 @@ pub fn write_text(bytes: &[u8], edits: &[TextEdit], total: usize) -> Result<Vec<
             None
         } else {
             let mut cache = FontCache::new();
-            let found = spans_of(&document, page, view, &mut cache);
+            let (found, _) = spans_of(&document, page, view, &mut cache);
             let mut cuts = Vec::new();
             for id in replaced {
                 let span = found.get(id as usize).ok_or(JobError::Decode)?;
@@ -746,6 +795,52 @@ mod tests {
         assert_eq!((first.x, first.y, first.size), (72.0, 72.0, 12.0));
         assert!(first.width > 50.0 && first.width < 70.0, "{}", first.width);
         assert_eq!((first.family, first.bold), (Family::Sans, false));
+    }
+
+    #[test]
+    fn counts_turned_text_it_cannot_change() {
+        let mut operations = text_at(72, 720, tj("Derecho"));
+        operations.extend([
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new(
+                "Tm",
+                vec![
+                    0.into(),
+                    1.into(),
+                    (-1).into(),
+                    0.into(),
+                    40.into(),
+                    400.into(),
+                ],
+            ),
+            tj("Al costado"),
+            Operation::new("ET", vec![]),
+        ]);
+        let page = page_text(&one_page(operations, 0), 0).unwrap();
+        assert_eq!(page.spans.len(), 1);
+        assert_eq!(page.turned, 1);
+        assert!(!page.signed);
+    }
+
+    #[test]
+    fn knows_a_signed_pdf() {
+        let bytes = one_page(text_at(72, 720, tj("Firmado")), 0);
+        let mut document = Document::load_mem(&bytes).unwrap();
+        let root = document
+            .trailer
+            .get(b"Root")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let form = document.add_object(dictionary! { "Fields" => vec![], "SigFlags" => 3 });
+        document
+            .get_dictionary_mut(root)
+            .unwrap()
+            .set("AcroForm", form);
+        let mut out = Vec::new();
+        document.save_to(&mut out).unwrap();
+        assert!(page_text(&out, 0).unwrap().signed);
     }
 
     #[test]

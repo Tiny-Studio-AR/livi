@@ -227,7 +227,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
 
   const edits = boxes.filter(counts)
   const changed = edits.length > 0
-  const changedPages = new Set(edits.map((box) => box.page)).size
+  const pageList = [...new Set(edits.map((box) => box.page))].sort((a, b) => a - b)
 
   const save = async () => {
     if (!path || !changed) return
@@ -277,7 +277,9 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     addFree,
     replace,
     changes: edits.length,
-    changedPages,
+    changedPages: pageList.length,
+    /** Las páginas con cambios, desde 0 y en orden. */
+    pageList,
     isChanged: counts,
     update,
     remove,

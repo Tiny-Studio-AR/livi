@@ -355,7 +355,7 @@ const es = {
   'write.changes.pages': '{n} cambios en {p} páginas.',
   'write.zoomIn': 'Acercar',
   'write.zoomOut': 'Alejar',
-  'write.zoomFit': 'Volver al ancho de la ventana',
+  'write.zoomFit': 'Ajustar al ancho',
   'write.pageLabel': 'Página',
   'write.of': 'de {n}',
   'result.continue.one': 'Seguir con el PDF nuevo',
@@ -368,7 +368,25 @@ const es = {
   'write.overflow.one': '1 texto no entra en su lugar.',
   'write.overflow.many': '{n} textos no entran en su lugar.',
   'help.key.write.nudge': 'Mover el texto elegido desde su asa',
-  'help.key.write.undo': 'Deshacer y rehacer, fuera del campo',
+  'help.key.write.undo': 'Deshacer y rehacer, también escribiendo',
+  'help.key.write.region': 'Pasar de la hoja a la columna',
+  'write.original': 'Ver el original',
+  'write.original.note': 'Así es el PDF original, sin tus cambios.',
+  'write.style.new': 'Texto nuevo',
+  'write.style.picked': 'Texto elegido',
+  'write.zoomPage': 'Ver la página entera',
+  'write.zoom.page': 'Entera',
+  'write.changedPages': 'Páginas con cambios',
+  'write.goPage': 'Ir a la página {n}',
+  'write.turned':
+    'Esta página tiene texto girado: no se puede cambiar, pero podés escribir encima.',
+  'write.signed': 'Este PDF tiene firma digital: al guardar, la firma deja de valer.',
+  'write.tight.title': 'Hay textos que no entran',
+  'write.tight.one': 'Un texto pisa a otro o se sale de la hoja, y así va a quedar en el PDF.',
+  'write.tight.many':
+    '{n} textos pisan a otros o se salen de la hoja, y así van a quedar en el PDF.',
+  'write.tight.review': 'Revisar',
+  'write.tight.save': 'Guardar igual',
 }
 
 export type MessageKey = keyof typeof es
@@ -721,7 +739,7 @@ const en: Record<MessageKey, string> = {
   'write.changes.pages': '{n} changes on {p} pages.',
   'write.zoomIn': 'Zoom in',
   'write.zoomOut': 'Zoom out',
-  'write.zoomFit': 'Fit to the window',
+  'write.zoomFit': 'Fit to width',
   'write.pageLabel': 'Page',
   'write.of': 'of {n}',
   'result.continue.one': 'Continue with the new PDF',
@@ -734,7 +752,25 @@ const en: Record<MessageKey, string> = {
   'write.overflow.one': '1 text does not fit in its place.',
   'write.overflow.many': '{n} texts do not fit in their place.',
   'help.key.write.nudge': 'Move the selected text from its handle',
-  'help.key.write.undo': 'Undo and redo, outside the field',
+  'help.key.write.undo': 'Undo and redo, also while typing',
+  'help.key.write.region': 'Move between the page and the side panel',
+  'write.original': 'See the original',
+  'write.original.note': 'This is the original PDF, without your changes.',
+  'write.style.new': 'New text',
+  'write.style.picked': 'Selected text',
+  'write.zoomPage': 'Fit the whole page',
+  'write.zoom.page': 'Page',
+  'write.changedPages': 'Pages with changes',
+  'write.goPage': 'Go to page {n}',
+  'write.turned': 'This page has rotated text: it cannot be changed, but you can write on top.',
+  'write.signed': 'This PDF is digitally signed: saving makes the signature invalid.',
+  'write.tight.title': 'Some text does not fit',
+  'write.tight.one':
+    'One text runs over another or off the page, and it will stay that way in the PDF.',
+  'write.tight.many':
+    '{n} texts run over others or off the page, and they will stay that way in the PDF.',
+  'write.tight.review': 'Review',
+  'write.tight.save': 'Save anyway',
 }
 
 const messages = { es, en }

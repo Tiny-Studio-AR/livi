@@ -58,7 +58,15 @@ export type Span = {
   font: string
 }
 
-export type PageText = { width: number; height: number; spans: Span[] }
+export type PageText = {
+  width: number
+  height: number
+  spans: Span[]
+  /** Pedazos de texto girado que no se pueden cambiar. */
+  turned: number
+  /** El PDF tiene firma digital: guardar la invalida. */
+  signed: boolean
+}
 
 /** Un texto para escribir. Con `replaces`, ocupa el lugar de ese tramo de la página. */
 export type TextEdit = {

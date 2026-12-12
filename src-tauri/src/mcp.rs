@@ -250,7 +250,7 @@ fn tools() -> Value {
         {
             "name": "read_pdf_text",
             "title": "Read PDF text",
-            "description": "Lists the text of one page of a PDF in spans, each with its index, its position in points from the top left of the page as seen (y is the baseline), its size and its font. Use the index with edit_pdf_text to rewrite a span. Rotated text and scanned pages have no spans.",
+            "description": "Lists the text of one page of a PDF in spans, each with its index, its position in points from the top left of the page as seen (y is the baseline), its size and its font. Use the index with edit_pdf_text to rewrite a span. Rotated text and scanned pages have no spans: turnedPieces counts the rotated text left out. signed is true when the PDF has a digital signature, which editing invalidates.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -674,7 +674,10 @@ fn read_pdf_text(arguments: Value, _: &Names) -> Result<Value, String> {
             })
         })
         .collect();
-    Ok(json!({ "width": found.width, "height": found.height, "spans": spans }))
+    Ok(json!({
+        "width": found.width, "height": found.height, "spans": spans,
+        "turnedPieces": found.turned, "signed": found.signed,
+    }))
 }
 
 #[derive(Deserialize)]
