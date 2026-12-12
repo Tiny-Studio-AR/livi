@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from 'react'
+import type { InputHTMLAttributes, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & {
@@ -7,6 +7,8 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | '
   onValueChange: (value: string) => void
   /** Lo que va después de lo escrito: una unidad, una extensión. */
   unit?: string
+  /** Un ícono antes de lo escrito, que dice para qué es el campo. */
+  icon?: ReactNode
 }
 
 export const TextField = ({
@@ -14,6 +16,7 @@ export const TextField = ({
   value,
   onValueChange,
   unit,
+  icon,
   className,
   ...props
 }: TextFieldProps) => (
@@ -23,6 +26,11 @@ export const TextField = ({
       className,
     )}
   >
+    {icon && (
+      <span aria-hidden className="flex shrink-0 pl-2.5 text-text-muted [&_svg]:size-4">
+        {icon}
+      </span>
+    )}
     <input
       aria-label={label}
       value={value}

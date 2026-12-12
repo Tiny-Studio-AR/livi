@@ -7,6 +7,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import {
   ArrowLeft,
   ChevronLeft,
+  Search,
   ChevronRight,
   Eye,
   Plus,
@@ -432,16 +433,31 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // Buscar en todo el PDF: se busca un rato después de la última letra.
   const [findQuery, setFindQuery] = useState('')
   const [hits, setHits] = useState<Hit[] | null>(null)
+  // La página que se está leyendo para buscar; 0 mientras se espera a que termine de escribir.
+  const [reading, setReading] = useState<number | null>(null)
   const searchLatest = useRef(text.search)
   searchLatest.current = text.search
   useEffect(() => {
+    // Lo encontrado para otra búsqueda no queda a la vista como si fuera de esta.
+    setHits(null)
     if (!findQuery.trim()) {
-      setHits(null)
+      setReading(null)
       return
     }
+    setReading(0)
     let cancelled = false
     const timer = window.setTimeout(() => {
-      searchLatest.current(findQuery).then((found) => !cancelled && setHits(found))
+      searchLatest
+        .current(
+          findQuery,
+          (page) => !cancelled && setReading(page),
+          () => cancelled,
+        )
+        .then((found) => {
+          if (cancelled || !found) return
+          setReading(null)
+          setHits(found)
+        })
     }, 200)
     return () => {
       cancelled = true
@@ -690,6 +706,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         <TextField
           data-find
           type="search"
+          icon={<Search />}
           label={t('write.find')}
           placeholder={t('write.find')}
           value={findQuery}
@@ -704,30 +721,45 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             }
           }}
         />
-        {hits && findQuery.trim() !== '' && (
-          <div role="status" className="flex flex-col">
-            {hits.length === 0 ? (
-              <p className="m-0 px-2 py-1 text-[13px] text-text-soft">{t('write.find.none')}</p>
-            ) : (
-              <ul className="m-0 flex list-none flex-col p-0">
-                {hits.slice(0, SHOWN_HITS).map((hit) => (
-                  <li key={`${hit.page}:${hit.index}`}>
-                    <button
-                      type="button"
-                      aria-label={t('write.find.hit', { text: hit.text, page: hit.page + 1 })}
-                      aria-current={isOpen(hit) || undefined}
-                      onClick={() => openHit(hit)}
-                      className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-[13px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-[current=true]:bg-subtle"
-                    >
-                      <span className="w-12 shrink-0 text-text-muted tabular-nums">
-                        {t('write.find.page', hit.page + 1)}
-                      </span>
-                      <span className="truncate text-text">{hit.text}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+        {findQuery.trim() !== '' && (
+          // Una sola línea se anuncia; la lista se recorre con Tab.
+          <p role="status" className="m-0 px-2 py-1 text-[13px] text-text-soft">
+            {!hits
+              ? reading
+                ? t('write.find.busy', { n: reading, total: text.total })
+                : t('write.find.wait')
+              : hits.length === 0
+                ? t('write.find.none')
+                : hits.some(isOpen)
+                  ? t('write.find.at', {
+                      n: hits.findIndex(isOpen) + 1,
+                      total: hits.length,
+                    })
+                  : hits.length === 1
+                    ? t('write.find.one')
+                    : t('write.find.many', hits.length)}
+          </p>
+        )}
+        {hits && hits.length > 0 && findQuery.trim() !== '' && (
+          <div className="flex flex-col">
+            <ul className="m-0 flex list-none flex-col p-0">
+              {hits.slice(0, SHOWN_HITS).map((hit) => (
+                <li key={`${hit.page}:${hit.index}`}>
+                  <button
+                    type="button"
+                    aria-label={t('write.find.hit', { text: hit.text, page: hit.page + 1 })}
+                    aria-current={isOpen(hit) || undefined}
+                    onClick={() => openHit(hit)}
+                    className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-[13px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-[current=true]:bg-subtle"
+                  >
+                    <span className="w-12 shrink-0 text-text-muted tabular-nums">
+                      {t('write.find.page', hit.page + 1)}
+                    </span>
+                    <span className="truncate text-text">{hit.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
             {hits.length > SHOWN_HITS && (
               <p className="m-0 px-2 py-1 text-[13px] text-text-muted">
                 {t('write.find.more', hits.length - SHOWN_HITS)}

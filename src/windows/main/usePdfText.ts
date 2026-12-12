@@ -223,21 +223,30 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     setSelected(id)
   }
 
-  /** Busca en todas las páginas. Las que todavía no se leyeron se leen ahora, una vez. */
-  const search = async (query: string): Promise<Hit[]> => {
+  /** Busca en todas las páginas. Las que todavía no se leyeron se leen ahora, una vez,
+   * avisando por cuál va. Si `stale` dice que ya se busca otra cosa, deja de leer. */
+  const search = async (
+    query: string,
+    reading: (page: number) => void,
+    stale: () => boolean,
+  ): Promise<Hit[] | null> => {
     if (!path || !query.trim()) return []
     const all: (PageText | null)[] = []
     const read: Record<number, PageText | 'failed'> = {}
     for (let index = 0; index < total; index++) {
+      if (stale()) return null
       let found = texts[index]
       if (!found) {
+        reading(index + 1)
         found = await pdfText(path, index).catch(() => 'failed' as const)
         read[index] = found
       }
       all.push(found === 'failed' ? null : found)
     }
-    if (current.current !== path) return []
-    if (Object.keys(read).length) setTexts((known) => ({ ...read, ...known }))
+    if (Object.keys(read).length && current.current === path) {
+      setTexts((known) => ({ ...read, ...known }))
+    }
+    if (stale() || current.current !== path) return null
     return findSpans(all, query)
   }
 

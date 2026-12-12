@@ -4,7 +4,8 @@ Rama `jc/pasada-impeccable`. Commits nuevos, sin subir:
 
 - `e8b7688` la función y la versión 0.1.2;
 - `c6d445d` y `145ceaf` las dos pasadas de impeccable;
-- `2d121cf` las herramientas para asistentes.
+- `2d121cf` las herramientas para asistentes;
+- `f246b73`, `d128f53` y `946a30d` la lista para llegar a 40/40.
 
 ## Qué hay de nuevo
 
@@ -20,17 +21,23 @@ Rama `jc/pasada-impeccable`. Commits nuevos, sin subir:
   - tamaño de 4 a 96 pt;
   - color negro, azul, rojo, o el original si es un texto del PDF.
 - **Mover:** con el asa a la izquierda del texto, arrastrando o con las flechas (Mayús mueve de a 10).
-- **Navegar y acercar:**
-  - zoom con Ctrl + rueda, Ctrl + / Ctrl - y botones;
-  - número de página editable;
-  - RePág y AvPág.
+- **Navegar y acercar:** en una barra debajo de la hoja.
+  - zoom con Ctrl + rueda (queda quieto lo que está bajo el mouse), Ctrl + / Ctrl - y botones;
+  - el porcentaje es el tamaño real de la hoja; un clic pasa de "página entera" a "ajustada al ancho" (Ctrl + 0);
+  - número de página editable, RePág y AvPág;
+  - "Páginas con cambios" en la columna, para ir directo a cada una.
+- **Buscar en el PDF** (Ctrl + F): en todas las páginas, sin mayúsculas ni tildes. Un clic en un resultado lo abre para cambiarlo; Enter pasa al siguiente.
+- **Ver el original:** el botón "Original" muestra la página sin cambios. Mientras tanto la columna queda quieta; Esc o el mismo botón vuelven.
+- **Estilo del próximo texto:** sin nada elegido, la columna muestra "Texto nuevo" con letra, tamaño y color para elegirlos antes de escribir.
 - **Revisar antes de guardar:**
   - lo cambiado queda con un filete punteado;
-  - la columna cuenta los cambios y en cuántas páginas están.
+  - la columna cuenta los cambios y en cuántas páginas están;
+  - si un texto no entra, guardar pide confirmar: "Revisar" lleva al primero, "Guardar igual" sigue. En la columna, "Ir al siguiente" los recorre y su página se marca en rojo.
 - **Avisos que frenan errores:**
   - Un texto que no entra en su lugar, que pisa el de al lado o se baja sobre otra línea, se marca en rojo y se cuenta en el resumen.
   - Una letra que el PDF no puede escribir (✓, →, emoji) se nombra y no deja guardar.
-- **Deshacer y Rehacer** de a cambios, agrupando lo que se tipea seguido. "Dejar como estaba" devuelve un texto al original.
+- **Deshacer y Rehacer** arriba, de a palabras, también adentro del campo (Ctrl + Z / Y). Llevan a la página del cambio. "Dejar como estaba" devuelve un texto al original.
+- **Avisos del PDF:** si tiene firma digital ("al guardar, la firma deja de valer") y si la página tiene texto girado que no se puede cambiar.
 - **Aviso legal**, como pediste:
   - la primera vez se ve entero en la columna, con "Entendido": "Usá esta función solo con documentos que te corresponda modificar. Lo que hagas con el archivo editado es tu responsabilidad: Tiny Studio no se hace cargo del mal uso.";
   - después queda una línea corta;
