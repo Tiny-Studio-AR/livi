@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import { GripHorizontal } from 'lucide-react'
 import { cn } from '@/lib/cn'
@@ -76,6 +77,10 @@ type TextCanvasProps = {
   onRedo: () => void
   /** Los textos que no entran en su lugar: pisan el tramo de al lado o salen de la hoja. */
   onOverflow: (ids: string[]) => void
+  /** Cuánto mide la hoja en pantalla contra su tamaño real, en por ciento. */
+  onScale: (percent: number) => void
+  /** Lo que va debajo de la hoja: páginas y zoom. */
+  bar?: ReactNode
 }
 
 /** El color de fondo alrededor de un tramo, para tapar el texto viejo en la vista con el
@@ -338,6 +343,8 @@ export const TextCanvas = ({
   onUndo,
   onRedo,
   onOverflow,
+  onScale,
+  bar,
 }: TextCanvasProps) => {
   const t = useT()
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
@@ -358,6 +365,11 @@ export const TextCanvas = ({
     observer.observe(sheet)
     return () => observer.disconnect()
   }, [sheet])
+
+  // Una pulgada son 72 puntos en el PDF y 96 píxeles en la pantalla.
+  useEffect(() => {
+    if (sheetWidth) onScale(Math.round((sheetWidth / ((points * 96) / 72)) * 100))
+  }, [sheetWidth, points, onScale])
 
   // Ctrl + rueda acerca y aleja sobre lo que está bajo el mouse; la rueda sola desplaza.
   useEffect(() => {
@@ -455,10 +467,18 @@ export const TextCanvas = ({
     onOverflow(next)
   })
 
+  const footer = bar && (
+    <div className="flex h-11 shrink-0 items-center justify-center gap-1 border-t border-line bg-canvas px-3 text-[14px] text-text-soft tabular-nums">
+      {bar}
+    </div>
+  )
   if ((!text && !textFailed) || !ratio) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Spinner />
+      <div className="flex h-full flex-col">
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <Spinner />
+        </div>
+        {footer}
       </div>
     )
   }
@@ -469,7 +489,8 @@ export const TextCanvas = ({
     boxes.filter((box) => box.replaces !== null).map((box) => [box.replaces as number, box]),
   )
 
-  // Un clic en lo vacío deja el texto que se estaba escribiendo y empieza otro ahí.
+  // Un clic en lo vacío termina el texto que se estaba escribiendo; sin nada elegido,
+  // empieza uno nuevo ahí.
   const press = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     const target = event.target as HTMLElement
@@ -478,6 +499,7 @@ export const TextCanvas = ({
     if (selected) {
       ;(document.activeElement as HTMLElement | null)?.blur()
       onUnselect()
+      return
     }
     const rect = event.currentTarget.getBoundingClientRect()
     const scale = points / rect.width
@@ -610,6 +632,7 @@ export const TextCanvas = ({
             })}
         </div>
       </div>
+      {footer}
     </div>
   )
 }

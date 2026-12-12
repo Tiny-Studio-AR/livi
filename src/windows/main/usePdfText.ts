@@ -141,6 +141,20 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     setBoxes((all) => [...all, box])
   }
 
+  /** Deshacer o rehacer en otra página lleva a esa página, con el texto que cambió elegido:
+   * si no, el único rastro sería la cuenta de cambios. */
+  const show = (from: TextBox[], to: TextBox[]) => {
+    const key = (box: TextBox) => JSON.stringify(box)
+    const before = new Map(from.map((box) => [box.id, key(box)]))
+    const after = new Map(to.map((box) => [box.id, key(box)]))
+    const moved =
+      to.find((box) => before.get(box.id) !== key(box)) ??
+      from.find((box) => after.get(box.id) !== key(box))
+    if (!moved) return
+    if (moved.page !== page) setPage(moved.page)
+    setSelected(after.has(moved.id) ? moved.id : null)
+  }
+
   const undo = () => {
     const before = history[history.length - 1]
     if (!before) return
@@ -149,6 +163,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     setHistory((past) => past.slice(0, -1))
     setUndone((later) => [...later, boxes])
     setBoxes(before)
+    show(boxes, before)
   }
 
   const redo = () => {
@@ -159,6 +174,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     setUndone((later) => later.slice(0, -1))
     setHistory((past) => [...past, boxes].slice(-HISTORY))
     setBoxes(after)
+    show(boxes, after)
   }
 
   const goTo = (next: number) => {

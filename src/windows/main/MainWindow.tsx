@@ -4,7 +4,18 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { ArrowLeft, ChevronLeft, ChevronRight, Eye, Plus, X, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Plus,
+  Redo2,
+  Undo2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import {
@@ -138,6 +149,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const [showOriginal, setShowOriginal] = useState(false)
   // Se pidió guardar con textos que no entran: se pregunta antes.
   const [tight, setTight] = useState(0)
+  // Cuánto mide la hoja en pantalla contra el papel, en por ciento.
+  const [scale, setScale] = useState(100)
   // Por página, porque cada página se mide cuando está a la vista.
   const [overflowByPage, setOverflowByPage] = useState<Record<number, string[]>>({})
   // El número de página mientras se escribe.
@@ -432,7 +445,19 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     )
   }
   const toggleZoom = () => setZoom((current) => (current === 1 ? 'page' : 1))
-  const zoomLabel = zoom === 'page' ? t('write.zoom.page') : t('percent', Math.round(zoom * 100))
+  const zoomLabel = t('percent', scale)
+  // Los que no entran, en el orden en que se hicieron: "Ir al siguiente" los recorre.
+  const tightBoxes = text.boxes.filter((one) => overflow.includes(one.id))
+  const nextTight = () => {
+    const at = tightBoxes.findIndex((one) => one.id === text.selected)
+    const next = tightBoxes[(at + 1) % tightBoxes.length]
+    if (!next) return
+    text.goTo(next.page)
+    text.setSelected(next.id)
+    window.setTimeout(() =>
+      document.querySelector<HTMLTextAreaElement>(`[data-box="${next.id}"]`)?.focus(),
+    )
+  }
   const goToTyped = () => {
     const typed = Number(pageDraft)
     if (pageDraft && typed >= 1) text.goTo(Math.min(typed, text.total) - 1)
@@ -611,144 +636,166 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         </p>
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">
-        {text.textFailed || text.text?.spans.length === 0 ? t('write.noText') : t('describe.write')}
+        {seeingOriginal
+          ? t('write.original.panel')
+          : text.textFailed || text.text?.spans.length === 0
+            ? t('write.noText')
+            : t('describe.write')}
       </p>
       {(text.text?.turned ?? 0) > 0 && (
         <p role="note" className="m-0 text-[13px] text-pretty text-text-soft">
           {t('write.turned')}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
-          {t('action.undo')}
-        </Button>
-        <Button onClick={text.redo} disabled={!text.canRedo || text.saving}>
-          {t('action.redo')}
-        </Button>
-      </div>
+      {tightBoxes.some((one) => one.id !== box?.id) && !seeingOriginal && (
+        <div className="flex items-center justify-between gap-3">
+          <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+            {tightBoxes.length === 1
+              ? t('write.overflow.one')
+              : t('write.overflow.many', tightBoxes.length)}
+          </p>
+          <Button size="sm" onClick={nextTight}>
+            {t('write.tight.next')}
+          </Button>
+        </div>
+      )}
       {text.total > 1 && text.pageList.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] text-text-soft">{t('write.changedPages')}</span>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex w-fit max-w-full flex-wrap gap-0.5 rounded-control bg-subtle p-0.5">
             {text.pageList.map((index) => (
-              <Button
+              <button
                 key={index}
-                size="sm"
-                variant={index === text.page ? 'primary' : 'secondary'}
+                type="button"
                 aria-label={t('write.goPage', index + 1)}
                 aria-current={index === text.page ? 'page' : undefined}
-                className="min-w-8 tabular-nums"
+                // Como en los otros selectores; en rojo, la página con un texto que no entra.
+                className={cn(
+                  'h-7 min-w-9 rounded-[6px] px-2 text-[14px] tabular-nums transition-colors duration-100 hover:text-text focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none aria-[current=page]:bg-canvas aria-[current=page]:shadow-raised dark:aria-[current=page]:bg-text-muted/45',
+                  tightBoxes.some((one) => one.page === index)
+                    ? 'text-danger'
+                    : 'text-text-soft aria-[current=page]:text-text',
+                )}
                 onClick={() => text.goTo(index)}
               >
                 {index + 1}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
       )}
-      <section
-        aria-labelledby="write-style"
-        className="flex flex-col gap-3 border-t border-line pt-3"
-      >
-        <h2 id="write-style" className="m-0 text-[14px] font-medium text-text">
-          {t(box ? 'write.style.picked' : 'write.style.new')}
-        </h2>
-        <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <span className="text-[13px] text-text-soft">{t('write.font')}</span>
-          <Segmented<Family>
-            label={t('write.font')}
-            value={styled.family}
-            options={families}
-            onValueChange={(family) => styleBox({ family })}
-          />
-          {swapped && (
-            <p className="col-start-2 m-0 -mt-1 text-[13px] text-pretty text-text-muted">
-              {t('write.fontNote', original.font)}
-            </p>
-          )}
-          <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
-          <Segmented<'regular' | 'bold'>
-            label={t('write.weight')}
-            value={styled.bold ? 'bold' : 'regular'}
-            options={[
-              { value: 'regular', label: t('write.regular') },
-              { value: 'bold', label: t('write.bold') },
-            ]}
-            onValueChange={(weight) => styleBox({ bold: weight === 'bold' })}
-          />
-          <span className="text-[13px] text-text-soft">{t('write.size')}</span>
-          <TextField
-            label={t('write.size')}
-            value={sizeDraft ?? (Math.round(styled.size * 10) / 10).toLocaleString(locale)}
-            unit="pt"
-            inputMode="decimal"
-            maxLength={5}
-            onValueChange={typeSize}
-            onBlur={leaveSize}
-            aria-invalid={sizeWrong || undefined}
-          />
-          {sizeWrong && (
-            <p className="col-start-2 m-0 -mt-1 text-[13px] text-danger">
-              {t('write.size.range', sizeRange)}
-            </p>
-          )}
-          <span className="text-[13px] text-text-soft">{t('write.color')}</span>
-          <Segmented<'original' | 'black' | 'blue' | 'red'>
-            label={t('write.color')}
-            value={ink}
-            options={[
-              ...(original
-                ? [{ value: 'original' as const, label: t('write.color.original') }]
-                : []),
-              ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
-            ]}
-            onValueChange={(key) => {
-              // El color de una línea del PDF es solo suyo: el próximo texto no lo hereda.
-              if (key === 'original') {
-                if (original) styleBox({ color: original.color }, true)
-                return
-              }
-              const chosen = inks.find((one) => one.key === key)?.color
-              if (chosen) styleBox({ color: chosen })
-            }}
-          />
-        </div>
-        {box ? (
-          <>
-            {overflow.includes(box.id) && (
-              <p role="status" className="m-0 text-[13px] text-pretty text-danger">
-                {t('write.overflow')}
+      <fieldset disabled={seeingOriginal} className="contents">
+        <section
+          aria-labelledby="write-style"
+          className="flex flex-col gap-3 border-t border-line pt-3"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="write-style" className="m-0 text-[14px] font-medium text-text">
+              {t(box ? 'write.style.picked' : 'write.style.new')}
+            </h2>
+            {box && (
+              <p className="m-0 text-[13px] text-pretty text-text-muted">
+                {t(box.replaces === null ? 'write.keys.new' : 'write.keys.replace')}
               </p>
             )}
-            {unwritable(box.text).length > 0 && (
-              <p role="status" className="m-0 text-[13px] text-pretty text-danger">
-                {t('write.unwritable', unwritable(box.text).join(' '))}
+          </div>
+          <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+            <span className="text-[13px] text-text-soft">{t('write.font')}</span>
+            <Segmented<Family>
+              label={t('write.font')}
+              value={styled.family}
+              options={families}
+              onValueChange={(family) => styleBox({ family })}
+            />
+            {swapped && (
+              <p className="col-start-2 m-0 -mt-1 text-[13px] text-pretty text-text-muted">
+                {t('write.fontNote', original.font)}
               </p>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              {box.replaces !== null && (
-                <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
-                  {t('write.clearLine')}
-                </Button>
+            <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
+            <Segmented<'regular' | 'bold'>
+              label={t('write.weight')}
+              value={styled.bold ? 'bold' : 'regular'}
+              options={[
+                { value: 'regular', label: t('write.regular') },
+                { value: 'bold', label: t('write.bold') },
+              ]}
+              onValueChange={(weight) => styleBox({ bold: weight === 'bold' })}
+            />
+            <span className="text-[13px] text-text-soft">{t('write.size')}</span>
+            <TextField
+              label={t('write.size')}
+              value={sizeDraft ?? (Math.round(styled.size * 10) / 10).toLocaleString(locale)}
+              unit="pt"
+              inputMode="decimal"
+              maxLength={5}
+              onValueChange={typeSize}
+              onBlur={leaveSize}
+              aria-invalid={sizeWrong || undefined}
+            />
+            {sizeWrong && (
+              <p className="col-start-2 m-0 -mt-1 text-[13px] text-danger">
+                {t('write.size.range', sizeRange)}
+              </p>
+            )}
+            <span className="text-[13px] text-text-soft">{t('write.color')}</span>
+            <Segmented<'original' | 'black' | 'blue' | 'red'>
+              label={t('write.color')}
+              value={ink}
+              options={[
+                ...(original
+                  ? [{ value: 'original' as const, label: t('write.color.original') }]
+                  : []),
+                ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
+              ]}
+              onValueChange={(key) => {
+                // El color de una línea del PDF es solo suyo: el próximo texto no lo hereda.
+                if (key === 'original') {
+                  if (original) styleBox({ color: original.color }, true)
+                  return
+                }
+                const chosen = inks.find((one) => one.key === key)?.color
+                if (chosen) styleBox({ color: chosen })
+              }}
+            />
+          </div>
+          {box ? (
+            <>
+              {overflow.includes(box.id) && (
+                <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+                  {t('write.overflow')}
+                </p>
               )}
-              <Button
-                className={box.replaces === null ? 'col-span-2' : undefined}
-                onClick={() => text.remove(box.id)}
-              >
-                {t(box.replaces === null ? 'write.remove' : 'write.restore')}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Button
-            icon={<Plus className="size-4" />}
-            onClick={addText}
-            disabled={text.saving || (!text.text && !text.textFailed)}
-          >
-            {t('write.add')}
-          </Button>
-        )}
-      </section>
+              {unwritable(box.text).length > 0 && (
+                <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+                  {t('write.unwritable', unwritable(box.text).join(' '))}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {box.replaces !== null && (
+                  <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
+                    {t('write.clearLine')}
+                  </Button>
+                )}
+                <Button
+                  className={box.replaces === null ? 'col-span-2' : undefined}
+                  onClick={() => text.remove(box.id)}
+                >
+                  {t(box.replaces === null ? 'write.remove' : 'write.restore')}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button
+              icon={<Plus className="size-4" />}
+              onClick={addText}
+              disabled={text.saving || (!text.text && !text.textFailed)}
+            >
+              {t('write.add')}
+            </Button>
+          )}
+        </section>
+      </fieldset>
       {prefs.legalSeen && (
         <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
           {t('write.legal.short')}
@@ -850,6 +897,79 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     refused && t('files.busy'),
   ].filter(Boolean)
 
+  // Debajo de la hoja: en qué página se está y cuánto se acerca.
+  const writeBar: ReactNode = (
+    <>
+      {text.total > 1 && (
+        <>
+          <Tooltip content={t('pages.previous')}>
+            <IconButton
+              label={t('pages.previous')}
+              onClick={() => text.goTo(text.page - 1)}
+              disabled={text.page === 0}
+            >
+              <ChevronLeft />
+            </IconButton>
+          </Tooltip>
+          <label className="flex items-center gap-1.5">
+            <span>{t('write.pageLabel')}</span>
+            <input
+              value={pageDraft ?? String(text.page + 1)}
+              inputMode="numeric"
+              maxLength={5}
+              onChange={(event) => setPageDraft(event.target.value.replace(/\D/g, ''))}
+              onFocus={(event) => event.currentTarget.select()}
+              onBlur={goToTyped}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+              className="h-7 w-10 rounded-control border border-field bg-canvas text-center text-text outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            />
+            <span>{t('write.of', text.total)}</span>
+          </label>
+          <Tooltip content={t('pages.next')}>
+            <IconButton
+              label={t('pages.next')}
+              onClick={() => text.goTo(text.page + 1)}
+              disabled={text.page >= text.total - 1}
+            >
+              <ChevronRight />
+            </IconButton>
+          </Tooltip>
+          <span aria-hidden className="mx-2 h-5 w-px bg-line" />
+        </>
+      )}
+      <Tooltip content={t('write.zoomOut')}>
+        <IconButton
+          label={t('write.zoomOut')}
+          onClick={() => zoomBy(-1)}
+          disabled={zoom === zooms[0]}
+        >
+          <ZoomOut />
+        </IconButton>
+      </Tooltip>
+      <Tooltip content={t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')}>
+        <button
+          type="button"
+          onClick={toggleZoom}
+          aria-label={`${t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')} (${zoomLabel})`}
+          className="h-8 w-14 rounded-control text-center hover:bg-subtle hover:text-text"
+        >
+          {zoomLabel}
+        </button>
+      </Tooltip>
+      <Tooltip content={t('write.zoomIn')}>
+        <IconButton
+          label={t('write.zoomIn')}
+          onClick={() => zoomBy(1)}
+          disabled={zoom === zooms[zooms.length - 1]}
+        >
+          <ZoomIn />
+        </IconButton>
+      </Tooltip>
+    </>
+  )
+
   // Los atajos leen lo último de la pantalla sin volver a registrarse en cada cambio.
   const onKey = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null
@@ -888,15 +1008,18 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         pages.selectAll()
         break
       case 'remove':
+        if (writing && seeingOriginal) return
         if (picked) pages.removeSelected()
         else if (writing && text.selected) text.remove(text.selected)
         break
       case 'undo':
+        if (writing && seeingOriginal) return
         if (editing) pages.undo()
         else if (writing) text.undo()
         else if (queue.canRestore) restore()
         break
       case 'redo':
+        if (writing && seeingOriginal) return
         if (editing) pages.redo()
         else if (writing) text.redo()
         break
@@ -964,91 +1087,37 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 </span>
               ) : writing ? (
                 <span className="flex shrink-0 items-center gap-1 text-[14px] text-text-soft tabular-nums">
-                  <Tooltip content={t('write.original')} side="bottom">
-                    <IconButton
-                      label={t('write.original')}
-                      active={seeingOriginal}
-                      aria-pressed={seeingOriginal}
-                      disabled={!text.changed}
-                      onClick={() => {
-                        if (!seeingOriginal) text.unselect()
-                        setShowOriginal(!seeingOriginal)
-                      }}
-                    >
-                      <Eye />
-                    </IconButton>
-                  </Tooltip>
-                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                  <Tooltip content={t('write.zoomOut')} side="bottom">
-                    <IconButton
-                      label={t('write.zoomOut')}
-                      onClick={() => zoomBy(-1)}
-                      disabled={zoom === zooms[0]}
-                    >
-                      <ZoomOut />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip
-                    content={t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')}
-                    side="bottom"
+                  <Button
+                    variant="ghost"
+                    icon={<Eye className="size-4" />}
+                    aria-pressed={seeingOriginal}
+                    disabled={!text.changed}
+                    onClick={() => {
+                      if (!seeingOriginal) text.unselect()
+                      setShowOriginal(!seeingOriginal)
+                    }}
+                    className="aria-pressed:bg-subtle aria-pressed:text-text"
                   >
-                    <button
-                      type="button"
-                      onClick={toggleZoom}
-                      aria-label={`${t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')} (${zoomLabel})`}
-                      className="h-8 w-14 rounded-control text-center hover:bg-subtle hover:text-text"
-                    >
-                      {zoomLabel}
-                    </button>
-                  </Tooltip>
-                  <Tooltip content={t('write.zoomIn')} side="bottom">
+                    {t('write.original.short')}
+                  </Button>
+                  <Tooltip content={`${t('action.undo')} (Ctrl + Z)`} side="bottom">
                     <IconButton
-                      label={t('write.zoomIn')}
-                      onClick={() => zoomBy(1)}
-                      disabled={zoom === zooms[zooms.length - 1]}
+                      label={t('action.undo')}
+                      onClick={text.undo}
+                      disabled={!text.canUndo || text.saving || seeingOriginal}
                     >
-                      <ZoomIn />
+                      <Undo2 />
                     </IconButton>
                   </Tooltip>
-                  {text.total > 1 && (
-                    <>
-                      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                      <Tooltip content={t('pages.previous')} side="bottom">
-                        <IconButton
-                          label={t('pages.previous')}
-                          onClick={() => text.goTo(text.page - 1)}
-                          disabled={text.page === 0}
-                        >
-                          <ChevronLeft />
-                        </IconButton>
-                      </Tooltip>
-                      <label className="flex items-center gap-1.5">
-                        <span className="sr-only">{t('write.pageLabel')}</span>
-                        <input
-                          value={pageDraft ?? String(text.page + 1)}
-                          inputMode="numeric"
-                          maxLength={5}
-                          onChange={(event) => setPageDraft(event.target.value.replace(/\D/g, ''))}
-                          onFocus={(event) => event.currentTarget.select()}
-                          onBlur={goToTyped}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') event.currentTarget.blur()
-                          }}
-                          className="h-7 w-10 rounded-control border border-field bg-canvas text-center text-text outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-                        />
-                        <span>{t('write.of', text.total)}</span>
-                      </label>
-                      <Tooltip content={t('pages.next')} side="bottom">
-                        <IconButton
-                          label={t('pages.next')}
-                          onClick={() => text.goTo(text.page + 1)}
-                          disabled={text.page >= text.total - 1}
-                        >
-                          <ChevronRight />
-                        </IconButton>
-                      </Tooltip>
-                    </>
-                  )}
+                  <Tooltip content={`${t('action.redo')} (Ctrl + Y)`} side="bottom">
+                    <IconButton
+                      label={t('action.redo')}
+                      onClick={text.redo}
+                      disabled={!text.canRedo || text.saving || seeingOriginal}
+                    >
+                      <Redo2 />
+                    </IconButton>
+                  </Tooltip>
                   <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                   {backGoal && (
                     <Button
@@ -1219,6 +1288,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             onUndo={text.undo}
             onRedo={text.redo}
             onOverflow={(ids) => setOverflowByPage((all) => ({ ...all, [text.page]: ids }))}
+            onScale={setScale}
+            bar={writeBar}
             onUnselect={text.unselect}
           />
         ) : editing ? (
