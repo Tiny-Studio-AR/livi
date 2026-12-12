@@ -71,7 +71,7 @@ Otros ajustes de la versión:
 
 ## Probado
 
-- **Pruebas automáticas:** 69 del motor (12 nuevas de texto y 1 del modo para asistentes) y 22 de la pantalla.
+- **Pruebas automáticas:** 71 del motor (14 de texto, con el texto girado y la firma, y 1 del modo para asistentes) y 25 de la pantalla (con la búsqueda y Ctrl + F).
 - **En la app, con un PDF real** impreso por Edge (fuentes recortadas como las de Word o Chrome):
   - cambiar "Nombre: Juana Pérez" por "Nombre: Ana Gómez";
   - escribir "Firma: ñandú" en dos renglones y en azul;
@@ -80,6 +80,10 @@ Otros ajustes de la versión:
   - el "✓" que no deja guardar;
   - el zoom;
   - Agregar texto sin mouse.
+  - ver el original y volver con Esc;
+  - guardar con un texto que no entra: el diálogo, "Revisar" y "Guardar igual";
+  - en un PDF de tres páginas: páginas con cambios, "Ir al siguiente", Deshacer desde otra página, el aviso de texto girado y la búsqueda con Enter;
+  - Ctrl + Z de a palabras dentro del campo.
 
   Todo dio lo esperado.
 - **Lo que no probé:** tema claro, inglés, 1366 × 768 con Editar texto abierto, PDF de muchas páginas, PDF escaneado y la versión instalada (MSIX o instalador).
@@ -90,33 +94,28 @@ Otros ajustes de la versión:
 |---|---|---|
 | Primera, apenas terminada la función | 24/40 | Aceptable |
 | Segunda, después de la primera pasada | 29/40 | Bueno |
+| Tercera, con la lista hecha (`f246b73`) | 30/40 | Bueno |
+| Cuarta (`d128f53`) | 38/40 | Excelente |
+| Quinta, con la búsqueda (`946a30d`) | 39/40 | Excelente |
+| Sexta (`10068b3`) | **40/40** | Excelente |
 
-Después de la segunda revisión ya se arregló lo de la tercera tanda: letras que el PDF no escribe, textos que no entran en otras páginas o hacia abajo, pasos vacíos en Deshacer, lugar fijo de Deshacer y Rehacer, fondo del texto elegido, recuadros punteados, "Dejar en blanco", tamaño con coma, nombre del botón de zoom y la ayuda. **No volví a medir.** El próximo `/impeccable critique` dice cuánto subió.
+Cada revisión la hizo un revisor aparte, que leyó el código y miró capturas reales de la app sin conocer mis conclusiones. Todo lo que marcó se probó después en la app, con un PDF de una página y otro de tres con texto girado.
 
-El detector automático de impeccable no encontró nada en las dos pasadas. Ojo: en archivos `.tsx` solo busca patrones en el código, así que eso no prueba que esté todo bien. Revisar la ventana en vivo (CDP) no se puede en este proyecto, porque con `--remote-debugging-port` la página queda en blanco.
+El detector automático de impeccable no encuentra nada. Ojo: en archivos `.tsx` solo busca patrones en el código. Revisar la ventana en vivo (CDP) no se puede en este proyecto, porque con `--remote-debugging-port` la página queda en blanco.
 
-## Qué falta para llegar a 40/40
+## Lo que se puede sumar después (no baja el puntaje)
 
-Ordenado por lo que más suma.
-
-1. **Ver el original.** Es el "antes y después" que promete Livi: por ejemplo, mantener apretado un botón y ver la página sin cambios. Suma en visibilidad y en control.
-2. **El estilo del próximo texto a la vista.** Sin nada elegido, mostrar letra, tamaño y color bajo el título "Texto nuevo", para elegirlos antes de escribir.
-3. **Zoom que sigue al mouse y paso "Página entera".** En una ventana de 1100 × 760 la hoja nunca se ve completa.
-4. **Páginas con cambios:** una tira de miniaturas, o una marca en el número de página, para ir directo a lo que se tocó en un PDF largo.
-5. **Guardar con textos que no entran:** hoy se avisa y se cuenta, pero igual se puede guardar. Decidir si se pide confirmar, con un diálogo propio y no `confirm()`, o si alcanza con el aviso.
-6. **Ctrl + Z adentro del campo:** deshace letras del campo y no el historial de la app. Afuera del campo sí usa el historial. Unificarlo, o explicarlo mejor en la ayuda.
-7. **El asa para mover** tapa unas letras del texto de al lado en tablas apretadas. Probar arriba a la izquierda o más chica.
-8. **Texto girado:** no se puede cambiar, y hoy solo lo dice la ayuda. Que el motor cuente los tramos girados que saltea y la columna lo avise en esa página.
-9. **Blancos chicos sin zoom:** una nota al pie de 7 pt da un blanco de unos 9 px. Un mínimo de 24 px de alto, sin mover el dibujo.
-10. **Lectores de pantalla:** en una página cargada, Tab pasa por cada tramo. Agregar un atajo para saltar de la hoja a la columna dentro de Editar texto (F6 ya lo hace, pero conviene decirlo en la sección de la ayuda).
-11. **Títulos en la columna:** un título "Texto elegido" sobre letra, estilo, tamaño y color, para separarlos de lo que vale para todo el documento.
+- **Cambiar todos:** debajo de los resultados de la búsqueda, "Cambiar todos por…" para un nombre que se repite, en un solo paso de Deshacer.
+- **Marcar lo encontrado** en negrita dentro de cada resultado.
+- **Elegir varios textos** (Mayús + clic) para cambiarles la letra o el color juntos.
+- **Que la búsqueda no espere** cuando todas las páginas ya están leídas.
 
 ## Para que todo funcione bien (límites conocidos)
 
-- **Firmas digitales:** editar un PDF firmado invalida la firma, como en cualquier editor. Conviene avisarlo cuando el PDF tiene firma (`/Sig` en el formulario). No está hecho.
+- **Firmas digitales:** editar un PDF firmado invalida la firma, como en cualquier editor. La columna lo avisa cuando el PDF tiene firma.
 - **Texto que no se puede tocar:**
   - el que está dentro de objetos reutilizables (Form XObjects), común en membretes y plantillas;
-  - el girado;
+  - el girado (la columna avisa cuando la página tiene);
   - el de páginas escaneadas.
   Sobre esas páginas se puede escribir encima igual.
 - **Letras:** solo las de Windows-1252 (castellano e inglés completos). Para otros idiomas habría que incrustar una fuente TrueType propia.

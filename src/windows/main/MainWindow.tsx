@@ -438,9 +438,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const searchLatest = useRef(text.search)
   searchLatest.current = text.search
   useEffect(() => {
-    // Lo encontrado para otra búsqueda no queda a la vista como si fuera de esta.
-    setHits(null)
+    // Lo encontrado antes queda atenuado hasta que llega lo nuevo: la lista no salta.
     if (!findQuery.trim()) {
+      setHits(null)
       setReading(null)
       return
     }
@@ -724,7 +724,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         {findQuery.trim() !== '' && (
           // Una sola línea se anuncia; la lista se recorre con Tab.
           <p role="status" className="m-0 px-2 py-1 text-[13px] text-text-soft">
-            {!hits
+            {!hits || reading !== null
               ? reading
                 ? t('write.find.busy', { n: reading, total: text.total })
                 : t('write.find.wait')
@@ -741,7 +741,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           </p>
         )}
         {hits && hits.length > 0 && findQuery.trim() !== '' && (
-          <div className="flex flex-col">
+          <div
+            aria-busy={reading !== null || undefined}
+            className={cn('flex flex-col', reading !== null && 'opacity-60')}
+          >
             <ul className="m-0 flex list-none flex-col p-0">
               {hits.slice(0, SHOWN_HITS).map((hit) => (
                 <li key={`${hit.page}:${hit.index}`}>

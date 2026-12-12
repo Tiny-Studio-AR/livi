@@ -233,8 +233,17 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     if (!path || !query.trim()) return []
     const all: (PageText | null)[] = []
     const read: Record<number, PageText | 'failed'> = {}
+    // Lo leído se guarda aunque la búsqueda se corte: la próxima no lo vuelve a leer.
+    const keep = () => {
+      if (Object.keys(read).length && current.current === path) {
+        setTexts((known) => ({ ...read, ...known }))
+      }
+    }
     for (let index = 0; index < total; index++) {
-      if (stale()) return null
+      if (stale()) {
+        keep()
+        return null
+      }
       let found = texts[index]
       if (!found) {
         reading(index + 1)
@@ -243,9 +252,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
       }
       all.push(found === 'failed' ? null : found)
     }
-    if (Object.keys(read).length && current.current === path) {
-      setTexts((known) => ({ ...read, ...known }))
-    }
+    keep()
     if (stale() || current.current !== path) return null
     return findSpans(all, query)
   }
