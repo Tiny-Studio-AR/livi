@@ -344,7 +344,7 @@ const es = {
   'write.field.new': 'Texto nuevo',
   'write.field.replace': 'Texto que reemplaza «{n}»',
   'write.move.hint': 'Mover: arrastrá o usá las flechas',
-  'write.clearLine': 'Borrar la línea',
+  'write.clearLine': 'Dejar en blanco',
   'write.fontNote': 'La letra original es {n}: se usa la más parecida.',
   'write.overflow': 'No entra en su lugar: achicá la letra o acortá el texto.',
   'write.size.range': 'Entre {min} y {max} pt',
@@ -362,6 +362,13 @@ const es = {
   'help.write.rotated': 'El texto girado no se puede cambiar; podés escribir encima.',
   'help.key.zoom': 'Acercar o alejar la página',
   'help.combo.zoom': 'Ctrl + rueda',
+  'write.unwritable': 'Estas letras no se pueden escribir en el PDF: {n}',
+  'write.unwritable.summary':
+    'Hay letras que el PDF no puede escribir: {n}. Cambialas para poder guardar.',
+  'write.overflow.one': '1 texto no entra en su lugar.',
+  'write.overflow.many': '{n} textos no entran en su lugar.',
+  'help.key.write.nudge': 'Mover el texto elegido desde su asa',
+  'help.key.write.undo': 'Deshacer y rehacer, fuera del campo',
 }
 
 export type MessageKey = keyof typeof es
@@ -703,7 +710,7 @@ const en: Record<MessageKey, string> = {
   'write.field.new': 'New text',
   'write.field.replace': 'Text replacing “{n}”',
   'write.move.hint': 'Move: drag or use the arrow keys',
-  'write.clearLine': 'Delete the line',
+  'write.clearLine': 'Leave blank',
   'write.fontNote': 'The original font is {n}: the closest one is used.',
   'write.overflow': 'It does not fit: make the font smaller or the text shorter.',
   'write.size.range': 'Between {min} and {max} pt',
@@ -721,6 +728,13 @@ const en: Record<MessageKey, string> = {
   'help.write.rotated': 'Rotated text cannot be changed; you can write on top.',
   'help.key.zoom': 'Zoom the page in or out',
   'help.combo.zoom': 'Ctrl + wheel',
+  'write.unwritable': 'These characters cannot be written in the PDF: {n}',
+  'write.unwritable.summary':
+    'Some characters cannot be written in the PDF: {n}. Change them to save.',
+  'write.overflow.one': '1 text does not fit in its place.',
+  'write.overflow.many': '{n} texts do not fit in their place.',
+  'help.key.write.nudge': 'Move the selected text from its handle',
+  'help.key.write.undo': 'Undo and redo, outside the field',
 }
 
 const messages = { es, en }

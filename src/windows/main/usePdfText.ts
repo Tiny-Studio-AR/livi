@@ -132,6 +132,15 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     setBoxes(next)
   }
 
+  /** Un texto que empieza igual a como estaba no es un cambio todavía: entra al historial
+   * recién con lo primero que se le haga, así Deshacer nunca da un paso que no se ve. */
+  const open = (box: TextBox) => {
+    lastChange.current = null
+    setResult(null)
+    setUndone([])
+    setBoxes((all) => [...all, box])
+  }
+
   const undo = () => {
     const before = history[history.length - 1]
     if (!before) return
@@ -161,10 +170,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
   /** Un texto nuevo vacío donde se hizo clic, con el estilo del último que se tocó. */
   const addAt = (x: number, y: number, style: BoxStyle) => {
     const id = newId()
-    change((all) => [
-      ...all,
-      { id, page, x, y, text: '', replaces: null, original: null, ...style },
-    ])
+    open({ id, page, x, y, text: '', replaces: null, original: null, ...style })
     setSelected(id)
     return id
   }
@@ -194,10 +200,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     if (!span) return
     const id = newId()
     const { x, y, size, text, family, bold, color } = span
-    change((all) => [
-      ...all,
-      { id, page, x, y, size, text, family, bold, color, replaces: index, original: span },
-    ])
+    open({ id, page, x, y, size, text, family, bold, color, replaces: index, original: span })
     setSelected(id)
   }
 

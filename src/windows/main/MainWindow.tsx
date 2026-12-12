@@ -25,6 +25,7 @@ import { shortcutOf } from '@/lib/shortcuts'
 import { rowPlan } from '@/lib/rowPlan'
 import { findUpdate } from '@/lib/update'
 import type { Family, Rgb } from '@/lib/preview'
+import { unwritable } from '@/lib/winAnsi'
 import { Button, IconButton, Segmented, Select, TextField, Tooltip } from '@/ui/atoms'
 import { Credit, DropZone, EmptyQueue, Logo, UpdateBar } from '@/ui/molecules'
 import {
@@ -129,7 +130,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   })
   // Cuánto se acerca la página al editar texto, y los textos que no entran en su lugar.
   const [zoom, setZoom] = useState(1)
-  const [overflow, setOverflow] = useState<string[]>([])
+  // Por página, porque cada página se mide cuando está a la vista.
+  const [overflowByPage, setOverflowByPage] = useState<Record<number, string[]>>({})
   // El número de página mientras se escribe.
   const [pageDraft, setPageDraft] = useState<string | null>(null)
   // El tamaño mientras se escribe: "1" o "10," todavía no son un tamaño.
@@ -376,9 +378,21 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       ready: !pages.saving,
     }
   }
+  const editedBoxes = text.boxes.filter(text.isChanged)
+  const overflow = Object.values(overflowByPage)
+    .flat()
+    .filter((id) => editedBoxes.some((one) => one.id === id))
+  const badLetters = unwritable(editedBoxes.map((one) => one.text).join(''))
   const writeStatus = () => {
     if (text.failed) return { summary: t('pages.failedHint'), ready: false }
     if (!text.changed) return { summary: t('describe.pagesIdle'), ready: false }
+    // Lo que el PDF no puede escribir saldría como "?": no se guarda hasta cambiarlo.
+    if (badLetters.length) {
+      return { summary: t('write.unwritable.summary', badLetters.join(' ')), ready: false }
+    }
+    const tight = overflow.length
+      ? `${overflow.length === 1 ? t('write.overflow.one') : t('write.overflow.many', overflow.length)} `
+      : ''
     // Cuántos cambios hay y en cuántas páginas: lo que se va a guardar, antes de guardarlo.
     const count =
       text.changedPages > 1
@@ -387,7 +401,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           ? t('write.changes.one')
           : t('write.changes.many', text.changes)
     return {
-      summary: `${count} ${folder ? t('describe.pagesIn', folder) : t('describe.pages')}`,
+      summary: `${tight}${count} ${folder ? t('describe.pagesIn', folder) : t('describe.pages')}`,
       ready: !text.saving,
     }
   }
@@ -571,6 +585,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       >
         {t('write.add')}
       </Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
+          {t('action.undo')}
+        </Button>
+        <Button onClick={text.redo} disabled={!text.canRedo || text.saving}>
+          {t('action.redo')}
+        </Button>
+      </div>
       {box ? (
         <>
           <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
@@ -599,7 +621,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             <span className="text-[13px] text-text-soft">{t('write.size')}</span>
             <TextField
               label={t('write.size')}
-              value={sizeDraft ?? String(Math.round(box.size * 10) / 10)}
+              value={sizeDraft ?? (Math.round(box.size * 10) / 10).toLocaleString(locale)}
               unit="pt"
               inputMode="decimal"
               maxLength={5}
@@ -634,6 +656,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               {t('write.overflow')}
             </p>
           )}
+          {unwritable(box.text).length > 0 && (
+            <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+              {t('write.unwritable', unwritable(box.text).join(' '))}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {box.replaces !== null && (
               <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
@@ -649,14 +676,6 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           </div>
         </>
       ) : null}
-      <div className="grid grid-cols-2 gap-2">
-        <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
-          {t('action.undo')}
-        </Button>
-        <Button onClick={text.redo} disabled={!text.canRedo || text.saving}>
-          {t('action.redo')}
-        </Button>
-      </div>
       {prefs.legalSeen && (
         <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
           {t('write.legal.short')}
@@ -885,6 +904,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                     <button
                       type="button"
                       onClick={() => setZoom(1)}
+                      aria-label={`${t('write.zoomFit')} (${t('percent', Math.round(zoom * 100))})`}
                       className="h-8 w-12 rounded-control text-center hover:bg-subtle hover:text-text"
                     >
                       {t('percent', Math.round(zoom * 100))}
@@ -1101,7 +1121,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             onMove={(id, x, y) => text.update(id, { x, y }, `move:${id}`)}
             zoom={zoom}
             onZoom={zoomBy}
-            onOverflow={setOverflow}
+            onOverflow={(ids) => setOverflowByPage((all) => ({ ...all, [text.page]: ids }))}
             onUnselect={text.unselect}
           />
         ) : editing ? (

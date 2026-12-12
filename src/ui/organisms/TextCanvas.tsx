@@ -123,6 +123,21 @@ const useBackground = (image: string | undefined, width: number) => {
   }
 }
 
+/** Si los renglones de más de un texto bajan sobre otro tramo de la página. */
+const fallsOnto = (box: CanvasBox, width: number, spans: Span[]) => {
+  const rows = box.text.split('\n').length
+  if (rows < 2) return false
+  const bottom = box.y + (rows - 1) * box.size * 1.2 + box.size * 0.25
+  return spans.some(
+    (span, index) =>
+      index !== box.replaces &&
+      span.y > box.y + box.size * 0.5 &&
+      span.y - span.size * 0.8 < bottom &&
+      span.x < box.x + width &&
+      span.x + span.width > box.x,
+  )
+}
+
 /** Hasta dónde puede llegar un texto sin pisar otro tramo del mismo renglón ni salir de
  * la hoja, en puntos desde su comienzo. */
 const roomFor = (box: CanvasBox, spans: Span[], points: number) => {
@@ -259,7 +274,9 @@ const Box = ({
           onUnselect()
         }}
         className={cn(
-          'm-0 block min-w-[0.6em] resize-none overflow-hidden border-0 bg-transparent p-0 whitespace-pre outline-offset-2 select-text [field-sizing:content] focus-visible:outline-2',
+          // Elegido, lleva fondo de papel: lo que escribe se lee aunque pise algo.
+          'm-0 block min-w-[0.6em] resize-none overflow-hidden border-0 p-0 whitespace-pre outline-offset-2 select-text [field-sizing:content] focus-visible:outline-2',
+          active ? 'bg-white' : 'bg-transparent',
           outline,
         )}
         style={{
@@ -322,7 +339,9 @@ export const TextCanvas = ({
     const next = boxes
       .filter(
         (box) =>
-          box.text.trim() !== '' && (widths.current.get(box.id) ?? 0) > roomFor(box, spans, points),
+          box.text.trim() !== '' &&
+          ((widths.current.get(box.id) ?? 0) > roomFor(box, spans, points) ||
+            fallsOnto(box, widths.current.get(box.id) ?? 0, spans)),
       )
       .map((box) => box.id)
     if (next.join(',') === over.join(',')) return
@@ -409,7 +428,12 @@ export const TextCanvas = ({
               type="button"
               aria-label={t('write.change', span.text)}
               onClick={() => onReplace(index)}
-              className="absolute cursor-text rounded-[2px] border-0 bg-transparent p-0 outline-offset-1 group-hover/sheet:outline-1 group-hover/sheet:outline-dashed hover:outline-solid focus-visible:outline-2 focus-visible:outline-solid"
+              // Sin nada elegido se marca todo lo que se puede cambiar; escribiendo, solo lo
+              // que está bajo el mouse, para que la hoja no se llene de recuadros.
+              className={cn(
+                'absolute cursor-text rounded-[2px] border-0 bg-transparent p-0 outline-offset-1 hover:outline-1 hover:outline-solid focus-visible:outline-2 focus-visible:outline-solid',
+                !selected && 'group-hover/sheet:outline-1 group-hover/sheet:outline-dashed',
+              )}
               style={{
                 left: at(span.x - 1),
                 top,
