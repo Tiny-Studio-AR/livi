@@ -14,6 +14,7 @@ use crate::convert::{self, PdfLevel};
 use crate::images::{self, Format, ImageOptions};
 use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
+use crate::pdf_text::{self, PageText, TextEdit};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
 /// El nombre que llevan los archivos nuevos cuando la ventana no manda uno.
@@ -132,6 +133,13 @@ pub(crate) struct Saved {
 /// exista. El sufijo dice qué se le hizo al archivo.
 pub fn candidate(input: &Path, suffix: &str, extension: &str, attempt: u32) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    // Lo que ya pasó por lo mismo no repite el sufijo: "foto-editado" sigue como
+    // "foto-editado-2", no "foto-editado-editado".
+    let ending = format!("-{suffix}");
+    let (stem, attempt) = match stem.strip_suffix(&ending) {
+        Some(base) if !base.is_empty() => (base.to_owned(), attempt + 1),
+        _ => (stem.into_owned(), attempt),
+    };
     let name = match attempt {
         1 => format!("{stem}-{suffix}.{extension}"),
         n => format!("{stem}-{suffix}-{n}.{extension}"),
@@ -565,6 +573,57 @@ pub async fn edit_pdf(
     .map_err(|_| JobError::Write)?
 }
 
+/// El texto de una página del PDF, en tramos, para cambiarlo.
+#[tauri::command]
+pub async fn pdf_text(path: String, index: usize) -> Result<PageText, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(|| {
+            let input = fs::read(&path).map_err(|_| JobError::Read)?;
+            pdf_text::page_text(&input, index)
+        })
+    })
+    .await
+    .map_err(|_| JobError::Read)?
+}
+
+/// Un PDF nuevo con los textos cambiados y agregados.
+pub(crate) fn text_one(
+    path: &str,
+    edits: &[TextEdit],
+    total: usize,
+    suffix: &str,
+    dest: Option<&Path>,
+) -> Result<Saved, JobError> {
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    let out = pdf_text::write_text(&input, edits, total)?;
+    let target = save_beside(&place(Path::new(path), dest), suffix, "pdf", &out)?;
+    Ok(Saved {
+        path: target,
+        bytes: Some(out.len() as u64),
+    })
+}
+
+#[tauri::command]
+pub async fn write_pdf_text(
+    path: String,
+    edits: Vec<TextEdit>,
+    total: usize,
+    suffix: String,
+    dest: Option<String>,
+) -> Result<EditedPdf, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = ready_dest(&dest)?;
+        let suffix = suffix_of(&suffix);
+        let saved = guarded(|| text_one(&path, &edits, total, &suffix, dest))?;
+        Ok(EditedPdf {
+            path: saved.path.to_string_lossy().into_owned(),
+            bytes: saved.bytes.unwrap_or_default(),
+        })
+    })
+    .await
+    .map_err(|_| JobError::Write)?
+}
+
 /// PDF o texto a Markdown. Un `.md` ya está en Markdown.
 pub(crate) fn markdown_one(
     path: &str,
@@ -731,6 +790,12 @@ mod tests {
         assert_eq!(
             candidate(input, "comprimido", "webp", 3),
             Path::new("C:/fotos/viaje-comprimido-3.webp")
+        );
+        // Lo editado otra vez sigue la cuenta en lugar de repetir el sufijo.
+        let edited = Path::new("C:/docs/constancia-editado.pdf");
+        assert_eq!(
+            candidate(edited, "editado", "pdf", 1),
+            Path::new("C:/docs/constancia-editado-2.pdf")
         );
     }
 

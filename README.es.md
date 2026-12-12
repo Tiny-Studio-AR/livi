@@ -46,6 +46,10 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
 
 - **Editar páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una
   o todas, sacar páginas sueltas y guardar un PDF nuevo.
+- **Editar texto.** Clic en una línea para reescribirla en el mismo lugar, o en
+  un lugar vacío para escribir. Lo reescrito sale del archivo, no queda tapado.
+  Buscar en todo el PDF, ver la página original y un aviso antes de guardar si
+  algo no entra. Usalo solo con documentos que te corresponda modificar.
 - **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista y con el
   nombre que elijas, o **separar** un PDF en un archivo por página.
 - **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.

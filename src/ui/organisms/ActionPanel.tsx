@@ -3,7 +3,13 @@ import { useT } from '@/lib/i18n'
 import { Button, ProgressBar, Spinner, Tooltip } from '@/ui/atoms'
 
 /** Cómo terminó la tarea y, si dejó algo, cómo verlo en su carpeta o seguir con eso. */
-export type ActionResult = { text: string; onReveal?: () => void; onContinue?: () => void }
+export type ActionResult = {
+  text: string
+  onReveal?: () => void
+  onContinue?: () => void
+  /** El nombre del botón de seguir, cuando lo nuevo es un solo archivo. */
+  continueLabel?: string
+}
 
 type ActionPanelProps = {
   /** Lo que falta saber antes de apretar el botón: dónde queda, qué cambia de formato. */
@@ -83,7 +89,7 @@ export const ActionPanel = ({
               </Button>
               <Tooltip content={t('result.continue.hint')}>
                 <Button size="lg" onClick={finished.onContinue}>
-                  {t('result.continue')}
+                  {finished.continueLabel ?? t('result.continue')}
                 </Button>
               </Tooltip>
             </>

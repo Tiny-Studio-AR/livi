@@ -27,7 +27,7 @@ impl Turn {
     }
 }
 
-fn load(bytes: &[u8]) -> Result<Document, JobError> {
+pub(crate) fn load(bytes: &[u8]) -> Result<Document, JobError> {
     let mut document = Document::load_mem(bytes).map_err(|_| JobError::Decode)?;
     if document.is_encrypted() && document.decrypt("").is_err() {
         return Err(JobError::Locked);
@@ -58,7 +58,7 @@ pub fn write(document: &mut Document) -> Result<Vec<u8>, JobError> {
     Ok(out)
 }
 
-fn save(mut document: Document) -> Result<Vec<u8>, JobError> {
+pub(crate) fn save(mut document: Document) -> Result<Vec<u8>, JobError> {
     document.prune_objects();
     document.renumber_objects();
     document.compress();
@@ -66,7 +66,7 @@ fn save(mut document: Document) -> Result<Vec<u8>, JobError> {
 }
 
 /// Busca un atributo en la página y, si no está, en sus padres.
-fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
+pub(crate) fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     let mut current = document.get_dictionary(page).ok()?;
     for _ in 0..64 {
         if let Ok(value) = current.get(key) {
@@ -78,7 +78,7 @@ fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> 
     None
 }
 
-fn number(document: &Document, object: &Object) -> i64 {
+pub(crate) fn number(document: &Document, object: &Object) -> i64 {
     let resolved = match object {
         Object::Reference(id) => document.get_object(*id).ok(),
         other => Some(other),

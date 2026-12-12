@@ -37,6 +37,9 @@ usuario ("Comprimir", "Guardar"), nunca de sí misma.
   tamaño de muchas a la vez. Abre también HEIC, JFIF, BMP, GIF y TIFF.
 - PDF: unir, separar o sacar páginas, reordenar con miniaturas, rotar,
   imágenes a PDF, PDF a imágenes, y una compresión simple.
+- Editar texto de un PDF: reescribir una línea (lo viejo sale del archivo) o
+  escribir encima en Arial, Times o Courier. Con el aviso de que se use solo en
+  documentos que a uno le corresponda modificar.
 - Markdown: TXT y PDF con texto a `.md`.
 - Clic derecho en el Explorador: declarado en el paquete de la Store y
   escrito por el instalador en la versión de GitHub.

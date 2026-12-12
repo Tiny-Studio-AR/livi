@@ -45,6 +45,17 @@ export const HelpDialog = () => {
     [t('help.combo.view'), 'help.key.view'],
     [t('help.combo.arrows'), 'help.key.browse'],
   ]
+  const write: Keys = [
+    [t('help.combo.click'), 'help.key.write.click'],
+    ['Esc', 'help.key.write.done'],
+    [t('help.combo.remove'), 'help.key.write.delete'],
+    [t('help.combo.pageTurn'), 'help.key.pageTurn'],
+    [t('help.combo.zoom'), 'help.key.zoom'],
+    [t('help.combo.arrows'), 'help.key.write.nudge'],
+    ['Ctrl + Z / Y', 'help.key.write.undo'],
+    ['Ctrl + F', 'help.key.write.find'],
+    ['F6', 'help.key.write.region'],
+  ]
 
   return (
     <Dialog.Root>
@@ -78,10 +89,15 @@ export const HelpDialog = () => {
             <p className="mt-4 mb-0 text-[13px] text-pretty text-text-soft">
               {t('help.step.local')}
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-6 border-t border-line pt-4">
+            <div className="mt-5 grid grid-cols-3 gap-5 border-t border-line pt-4">
               <KeyList title={t('help.shortcuts')} keys={general} />
               <KeyList title={t('help.pages')} keys={pages} />
+              <KeyList title={t('help.write')} keys={write} />
             </div>
+            <p className="mt-5 mb-0 border-t border-line pt-4 text-[13px] text-pretty text-text-soft">
+              {t('help.write.rotated')}
+            </p>
+            <p className="mt-2 mb-0 text-[13px] text-pretty text-text-soft">{t('write.legal')}</p>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

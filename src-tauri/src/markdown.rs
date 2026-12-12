@@ -11,7 +11,7 @@ use lopdf::{Document, Encoding, Object};
 use crate::jobs::JobError;
 
 /// Tope de contenido descomprimido por página, contra archivos armados para colgar la app.
-const PAGE_LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const PAGE_LIMIT: usize = 64 * 1024 * 1024;
 
 /// Tope de anchos por fuente: un PDF armado para eso no puede llenar la memoria.
 const MAX_WIDTHS: usize = 65_536;
@@ -46,12 +46,27 @@ impl Matrix {
 }
 
 /// Un pedazo de texto en la página, ya decodificado, con dónde empieza y termina.
-struct Piece {
-    x: f32,
-    end: f32,
-    y: f32,
-    size: f32,
-    text: String,
+#[derive(Clone)]
+pub(crate) struct Piece {
+    pub(crate) x: f32,
+    pub(crate) end: f32,
+    pub(crate) y: f32,
+    pub(crate) size: f32,
+    pub(crate) text: String,
+    /// La matriz donde empieza, en el espacio de la página: dice para dónde corre.
+    pub(crate) start: [f32; 6],
+    pub(crate) end_y: f32,
+    /// La operación que lo dibuja y, dentro de un `TJ`, cuál de sus textos.
+    pub(crate) op: usize,
+    pub(crate) part: Option<usize>,
+    /// Lo que corre el texto, sin la escala horizontal, y el cuerpo de la fuente.
+    pub(crate) advance: f32,
+    pub(crate) font_size: f32,
+    pub(crate) font: Rc<str>,
+    /// El color de relleno, en RGB de 0 a 1.
+    pub(crate) color: [f32; 3],
+    /// Texto que no se ve (el que dejan los programas de OCR sobre un escaneo).
+    pub(crate) invisible: bool,
 }
 
 /// Una línea de la página, de arriba hacia abajo.
@@ -78,7 +93,8 @@ fn numbers<const N: usize>(operands: &[Object]) -> Option<[f32; N]> {
 }
 
 /// Lo que hace falta de una fuente para leer y medir su texto.
-struct Font<'a> {
+pub(crate) struct Font<'a> {
+    name: Rc<str>,
     encoding: Option<Encoding<'a>>,
     /// Las fuentes compuestas (Type0) usan dos bytes por letra.
     wide: bool,
@@ -212,7 +228,13 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
             }
         }
     }
+    let name = font
+        .get(b"BaseFont")
+        .and_then(Object::as_name)
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .unwrap_or_default();
     Font {
+        name: name.into(),
         encoding,
         wide,
         widths,
@@ -221,9 +243,42 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
 }
 
 /// Fuentes ya leídas, por su diccionario: las comparten muchas páginas.
-type FontCache<'a> = HashMap<*const lopdf::Dictionary, Rc<Font<'a>>>;
+pub(crate) type FontCache<'a> = HashMap<*const lopdf::Dictionary, Rc<Font<'a>>>;
 
-fn page_pieces<'a>(
+/// Lo que guarda `q` y repone `Q`, de lo que importa para leer el texto.
+#[derive(Clone, Copy)]
+struct State {
+    ctm: Matrix,
+    color: [f32; 3],
+    render: i64,
+    /// El espacio de color de relleno se lee como gris, RGB o CMYK. Con otro (tinta
+    /// plana, indexado, Lab) un número suelto no es un gris: el texto va en negro.
+    device_fill: bool,
+}
+
+/// Un color de relleno en RGB: gris, RGB o CMYK según cuántos números trae.
+fn fill_color(operands: &[Object]) -> Option<[f32; 3]> {
+    let values: Vec<f32> = operands.iter().filter_map(|o| o.as_float().ok()).collect();
+    let clamp = |value: f32| value.clamp(0.0, 1.0);
+    match values.as_slice() {
+        [gray] => Some([clamp(*gray); 3]),
+        [r, g, b] => Some([clamp(*r), clamp(*g), clamp(*b)]),
+        [c, m, y, k] => {
+            let ink = |part: f32| clamp((1.0 - clamp(part)) * (1.0 - clamp(*k)));
+            Some([ink(*c), ink(*m), ink(*y)])
+        }
+        _ => None,
+    }
+}
+
+/// Lo que dibuja un texto, para guardarlo como `Piece`.
+struct Shown<'b> {
+    bytes: &'b [u8],
+    op: usize,
+    part: Option<usize>,
+}
+
+pub(crate) fn page_pieces<'a>(
     document: &'a Document,
     page: lopdf::ObjectId,
     cache: &mut FontCache<'a>,
@@ -249,7 +304,12 @@ fn page_pieces<'a>(
     };
 
     let mut pieces = Vec::new();
-    let mut ctm = Matrix::IDENTITY;
+    let mut state = State {
+        ctm: Matrix::IDENTITY,
+        color: [0.0; 3],
+        render: 0,
+        device_fill: true,
+    };
     let mut stack = Vec::new();
     let mut text = Matrix::IDENTITY;
     let mut line = Matrix::IDENTITY;
@@ -261,19 +321,20 @@ fn page_pieces<'a>(
     let mut font: Option<&Font> = None;
 
     // Muestra un texto: lo guarda con su lugar y corre la posición lo que ocupa.
-    let mut show = |bytes: &[u8],
+    let mut show = |shown: Shown,
                     text: &mut Matrix,
-                    ctm: Matrix,
+                    state: State,
                     font: Option<&Font>,
                     size: f32,
                     spacing: (f32, f32, f32)| {
         let (char_space, word_space, horizontal) = spacing;
         let Some(font) = font else { return };
+        let ctm = state.ctm;
         let start = text.times(ctm);
-        let advance = font.advance(bytes, size, char_space, word_space) * horizontal;
-        *text = Matrix::translate(advance, 0.0).times(*text);
+        let raw = font.advance(shown.bytes, size, char_space, word_space);
+        *text = Matrix::translate(raw * horizontal, 0.0).times(*text);
         let end = text.times(ctm);
-        let mut value = font.decode(bytes);
+        let mut value = font.decode(shown.bytes);
         if value.trim().is_empty() {
             // Una letra sin texto pero con ancho es un espacio dibujado.
             if (end.0[4] - start.0[4]).abs() <= size * start.scale() * 0.15 {
@@ -287,20 +348,63 @@ fn page_pieces<'a>(
             y: start.0[5],
             size: (size * start.scale()).abs(),
             text: value,
+            start: start.0,
+            end_y: end.0[5],
+            op: shown.op,
+            part: shown.part,
+            advance: raw,
+            font_size: size,
+            font: font.name.clone(),
+            color: state.color,
+            invisible: state.render == 3 || state.render == 7,
         });
     };
 
-    for operation in &content.operations {
+    for (op, operation) in content.operations.iter().enumerate() {
         let operands = &operation.operands;
         let spacing = (char_space, word_space, horizontal);
         match operation.operator.as_str() {
-            "q" => stack.push(ctm),
-            "Q" => ctm = stack.pop().unwrap_or(Matrix::IDENTITY),
+            "q" => stack.push(state),
+            "Q" => {
+                state = stack.pop().unwrap_or(State {
+                    ctm: Matrix::IDENTITY,
+                    color: [0.0; 3],
+                    render: 0,
+                    device_fill: true,
+                })
+            }
             "cm" => {
                 if let Some(m) = numbers::<6>(operands) {
-                    ctm = Matrix(m).times(ctm);
+                    state.ctm = Matrix(m).times(state.ctm);
                 }
             }
+            "g" | "rg" | "k" => {
+                state.device_fill = true;
+                if let Some(color) = fill_color(operands) {
+                    state.color = color;
+                }
+            }
+            "cs" => {
+                let space = operands
+                    .first()
+                    .and_then(|o| o.as_name().ok())
+                    .unwrap_or(b"");
+                state.device_fill = matches!(
+                    space,
+                    b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"G" | b"RGB" | b"CMYK"
+                );
+            }
+            "sc" | "scn" => {
+                let color = if state.device_fill {
+                    fill_color(operands)
+                } else {
+                    Some([0.0; 3])
+                };
+                if let Some(color) = color {
+                    state.color = color;
+                }
+            }
+            "Tr" => state.render = operands.first().and_then(|o| o.as_i64().ok()).unwrap_or(0),
             "BT" => {
                 text = Matrix::IDENTITY;
                 line = Matrix::IDENTITY;
@@ -342,15 +446,25 @@ fn page_pieces<'a>(
                     text = line;
                 }
                 if let Some(Object::String(bytes, _)) = operands.last() {
-                    show(bytes, &mut text, ctm, font, font_size, spacing);
+                    let shown = Shown {
+                        bytes,
+                        op,
+                        part: None,
+                    };
+                    show(shown, &mut text, state, font, font_size, spacing);
                 }
             }
             "TJ" => {
                 if let Some(Object::Array(parts)) = operands.first() {
-                    for part in parts {
+                    for (index, part) in parts.iter().enumerate() {
                         match part {
                             Object::String(bytes, _) => {
-                                show(bytes, &mut text, ctm, font, font_size, spacing);
+                                let shown = Shown {
+                                    bytes,
+                                    op,
+                                    part: Some(index),
+                                };
+                                show(shown, &mut text, state, font, font_size, spacing);
                             }
                             other => {
                                 let shift = -number(other) / 1000.0 * font_size * horizontal;
@@ -367,7 +481,7 @@ fn page_pieces<'a>(
 }
 
 /// Une los pedazos de un tramo de línea, con espacio donde hay hueco.
-fn join(pieces: &[Piece]) -> String {
+pub(crate) fn join(pieces: &[Piece]) -> String {
     let mut text = String::new();
     let mut end = f32::MIN;
     for piece in pieces {

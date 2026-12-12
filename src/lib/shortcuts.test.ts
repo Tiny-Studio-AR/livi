@@ -18,6 +18,8 @@ test('los atajos de siempre hacen lo de siempre', () => {
   assert.equal(shortcutOf(press('Delete'), false), 'remove')
   assert.equal(shortcutOf(press('z', true), false), 'undo')
   assert.equal(shortcutOf(press('Enter'), false), null)
+  assert.equal(shortcutOf(press('PageDown'), false), 'next')
+  assert.equal(shortcutOf(press('PageUp'), true), null)
   assert.equal(shortcutOf(press('z', true, { shiftKey: true }), false), 'redo')
   assert.equal(shortcutOf(press('y', true), false), 'redo')
   assert.equal(shortcutOf(press('a', true, { shiftKey: true }), false), null)
@@ -34,4 +36,9 @@ test('escribiendo un nombre, pegar, borrar y deshacer son del campo', () => {
 test('F6 cambia de zona también desde un campo de texto', () => {
   assert.equal(shortcutOf(press('F6'), false), 'region')
   assert.equal(shortcutOf(press('F6'), true), 'region')
+})
+
+test('Ctrl + F busca, también desde un campo', () => {
+  assert.equal(shortcutOf(press('f', true), false), 'find')
+  assert.equal(shortcutOf(press('F', true), true), 'find')
 })

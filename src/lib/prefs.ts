@@ -10,9 +10,17 @@ export type Prefs = {
   dest: string | null
   /** Ya pasó por la bienvenida. */
   onboarded: boolean
+  /** Ya leyó el aviso de Editar texto. */
+  legalSeen: boolean
 }
 
-export const defaultPrefs: Prefs = { language: 'auto', theme: 'auto', dest: null, onboarded: false }
+export const defaultPrefs: Prefs = {
+  language: 'auto',
+  theme: 'auto',
+  dest: null,
+  onboarded: false,
+  legalSeen: false,
+}
 
 const languages: Language[] = ['auto', 'es', 'en']
 const themes: Theme[] = ['auto', 'light', 'dark']
@@ -28,5 +36,6 @@ export const restorePrefs = (saved: unknown): Prefs => {
     theme: themes.includes(raw.theme as Theme) ? (raw.theme as Theme) : defaultPrefs.theme,
     dest: typeof raw.dest === 'string' && raw.dest.trim() ? raw.dest : null,
     onboarded: raw.onboarded === true,
+    legalSeen: raw.legalSeen === true,
   }
 }

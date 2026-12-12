@@ -105,7 +105,7 @@ type GoalPanelProps = {
   join: { name: string; fallback: string; onName: (name: string) => void }
   running: boolean
   progress: { done: number; total: number }
-  /** Editar páginas trae su propio paso, su resumen y su estado. */
+  /** Editar páginas y Editar texto traen su propio paso, su resumen y su estado. */
   pages?: { summary: string; ready: boolean; step: ReactNode }
   result?: ActionResult | null
   onGoal: (goal: Goal) => void
@@ -353,6 +353,7 @@ export const GoalPanel = ({
           </Group>
         )
       case 'pages':
+      case 'write':
         return pages?.step ?? null
     }
   }
@@ -366,17 +367,29 @@ export const GoalPanel = ({
         className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 [@media(max-height:740px)]:pb-1 [@media(max-height:800px)]:gap-4 pt-3.5 pr-0 pb-4 pl-2.5 [scrollbar-gutter:stable]"
       >
         <Step title={t('step.goal')}>
-          <ChoiceList
-            dense={goalFolds}
-            label={t('step.goal')}
-            value={goal}
-            options={goals.map((option) => ({
-              value: option,
-              label: t(`goal.${option}`),
-              hint: t(option === 'join' && alone ? 'hint.goal.join.one' : `hint.goal.${option}`),
-            }))}
-            onValueChange={onGoal}
-          />
+          {pages ? (
+            // Al editar páginas o texto, la lista se pliega: el lugar es para el trabajo.
+            <div className="px-2.5">
+              <Select<Goal>
+                label={t('step.goal')}
+                value={goal}
+                options={goals.map((option) => ({ value: option, label: t(`goal.${option}`) }))}
+                onValueChange={onGoal}
+              />
+            </div>
+          ) : (
+            <ChoiceList
+              dense={goalFolds}
+              label={t('step.goal')}
+              value={goal}
+              options={goals.map((option) => ({
+                value: option,
+                label: t(`goal.${option}`),
+                hint: t(option === 'join' && alone ? 'hint.goal.join.one' : `hint.goal.${option}`),
+              }))}
+              onValueChange={onGoal}
+            />
+          )}
         </Step>
         {second && (
           <Reveal on={goal}>
@@ -391,7 +404,9 @@ export const GoalPanel = ({
         runLabel={runLabel}
         running={running}
         progress={pages ? undefined : progress}
-        busyLabel={goal === 'pages' ? t('pages.saving') : t(`running.${goal}`)}
+        busyLabel={
+          pages ? t('pages.saving') : t(`running.${goal as Exclude<Goal, 'pages' | 'write'>}`)
+        }
         disabled={!ready}
         result={result}
         onRun={onRun}

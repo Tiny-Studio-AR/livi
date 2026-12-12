@@ -8,13 +8,15 @@ type DiscardDialogProps = {
   name: string | null
   /** Descartar también cierra la ventana: el botón lo dice. */
   closes?: boolean
+  /** Qué se cambió: las páginas o el texto. */
+  kind?: 'pages' | 'write'
   onKeep: () => void
   onDiscard: () => void
 }
 
 /** Antes de perder lo hecho en Páginas: vaciar la lista, quitar el PDF, pasar a otro o
  * cerrar la ventana. Lo que se destaca es seguir editando: descartar no tiene vuelta. */
-export const DiscardDialog = ({ name, closes, onKeep, onDiscard }: DiscardDialogProps) => {
+export const DiscardDialog = ({ name, closes, kind, onKeep, onDiscard }: DiscardDialogProps) => {
   const t = useT()
   // Al descartar, el diálogo también se cierra: ese cierre no es "seguir editando".
   const discarded = useRef(false)
@@ -34,7 +36,7 @@ export const DiscardDialog = ({ name, closes, onKeep, onDiscard }: DiscardDialog
             {t('discard.title')}
           </AlertDialog.Title>
           <AlertDialog.Description className="mt-2 mb-5 text-[14px] text-pretty break-words text-text-soft">
-            {t('discard.body', name ?? '')}
+            {t(kind === 'write' ? 'discard.body.write' : 'discard.body', name ?? '')}
           </AlertDialog.Description>
           <div className="flex justify-end gap-2">
             <AlertDialog.Action asChild>
