@@ -37,3 +37,8 @@ test('F6 cambia de zona también desde un campo de texto', () => {
   assert.equal(shortcutOf(press('F6'), false), 'region')
   assert.equal(shortcutOf(press('F6'), true), 'region')
 })
+
+test('Ctrl + F busca, también desde un campo', () => {
+  assert.equal(shortcutOf(press('f', true), false), 'find')
+  assert.equal(shortcutOf(press('F', true), true), 'find')
+})

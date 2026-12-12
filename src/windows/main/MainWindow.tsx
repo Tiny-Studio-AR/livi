@@ -35,6 +35,7 @@ import type { Prefs } from '@/lib/prefs'
 import { loadSettings, saveSettings } from '@/lib/remember'
 import { shortcutOf } from '@/lib/shortcuts'
 import { rowPlan } from '@/lib/rowPlan'
+import type { Hit } from '@/lib/search'
 import { findUpdate } from '@/lib/update'
 import type { Family, Rgb } from '@/lib/preview'
 import { unwritable } from '@/lib/winAnsi'
@@ -105,6 +106,9 @@ const families: { value: Family; label: string }[] = [
   { value: 'serif', label: 'Times' },
   { value: 'mono', label: 'Courier' },
 ]
+
+/** Cuántos resultados de una búsqueda se listan; para más, se afina lo buscado. */
+const SHOWN_HITS = 6
 
 const PRIVACY = 'https://github.com/Tiny-Studio-AR/livi/blob/main/'
 
@@ -411,9 +415,6 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     if (badLetters.length) {
       return { summary: t('write.unwritable.summary', badLetters.join(' ')), ready: false }
     }
-    const tight = overflow.length
-      ? `${overflow.length === 1 ? t('write.overflow.one') : t('write.overflow.many', overflow.length)} `
-      : ''
     // Cuántos cambios hay y en cuántas páginas: lo que se va a guardar, antes de guardarlo.
     const count =
       text.changedPages > 1
@@ -422,11 +423,31 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           ? t('write.changes.one')
           : t('write.changes.many', text.changes)
     return {
-      summary: `${tight}${count} ${folder ? t('describe.pagesIn', folder) : t('describe.pages')}`,
+      summary: `${count} ${folder ? t('describe.pagesIn', folder) : t('describe.pages')}`,
       ready: !text.saving,
     }
   }
   const seeingOriginal = showOriginal && text.changed
+
+  // Buscar en todo el PDF: se busca un rato después de la última letra.
+  const [findQuery, setFindQuery] = useState('')
+  const [hits, setHits] = useState<Hit[] | null>(null)
+  const searchLatest = useRef(text.search)
+  searchLatest.current = text.search
+  useEffect(() => {
+    if (!findQuery.trim()) {
+      setHits(null)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      searchLatest.current(findQuery).then((found) => !cancelled && setHits(found))
+    }, 200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [findQuery, texted?.path, text.total])
   const saveText = () => {
     if (overflow.length) setTight(overflow.length)
     else text.save()
@@ -446,8 +467,20 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   }
   const toggleZoom = () => setZoom((current) => (current === 1 ? 'page' : 1))
   const zoomLabel = t('percent', scale)
+  // El botón del porcentaje dice en qué ajuste está y a cuál pasa.
+  const zoomHint =
+    zoom === 'page'
+      ? t('write.zoom.atPage')
+      : zoom === 1
+        ? t('write.zoom.atWidth')
+        : t('write.zoomFit')
   // Los que no entran, en el orden en que se hicieron: "Ir al siguiente" los recorre.
   const tightBoxes = text.boxes.filter((one) => overflow.includes(one.id))
+  /** Para lectores de pantalla: la página con un texto que no entra lo dice. */
+  const tightOn = (page: number) => {
+    const n = tightBoxes.filter((one) => one.page === page).length
+    return n === 0 ? '' : n === 1 ? t('write.overflow.one') : t('write.overflow.many', n)
+  }
   const nextTight = () => {
     const at = tightBoxes.findIndex((one) => one.id === text.selected)
     const next = tightBoxes[(at + 1) % tightBoxes.length]
@@ -606,6 +639,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     }
     setSizeDraft(null)
   }
+  const isOpen = (hit: Hit) => Boolean(box && box.page === hit.page && box.replaces === hit.index)
+  const openHit = (hit: Hit | undefined) => {
+    if (!hit) return
+    setShowOriginal(false)
+    text.replace(hit.index, hit.page)
+  }
   const addText = () => {
     if (!text.text && !text.textFailed) return
     setShowOriginal(false)
@@ -647,6 +686,56 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           {t('write.turned')}
         </p>
       )}
+      <div className="flex flex-col gap-1">
+        <TextField
+          data-find
+          type="search"
+          label={t('write.find')}
+          placeholder={t('write.find')}
+          value={findQuery}
+          disabled={seeingOriginal}
+          onValueChange={setFindQuery}
+          onKeyDown={(event) => {
+            // Enter abre el siguiente; el foco queda acá para seguir recorriendo.
+            if (event.key === 'Enter' && hits?.length) {
+              event.preventDefault()
+              const at = hits.findIndex(isOpen)
+              openHit(hits[(at + 1) % hits.length])
+            }
+          }}
+        />
+        {hits && findQuery.trim() !== '' && (
+          <div role="status" className="flex flex-col">
+            {hits.length === 0 ? (
+              <p className="m-0 px-2 py-1 text-[13px] text-text-soft">{t('write.find.none')}</p>
+            ) : (
+              <ul className="m-0 flex list-none flex-col p-0">
+                {hits.slice(0, SHOWN_HITS).map((hit) => (
+                  <li key={`${hit.page}:${hit.index}`}>
+                    <button
+                      type="button"
+                      aria-label={t('write.find.hit', { text: hit.text, page: hit.page + 1 })}
+                      aria-current={isOpen(hit) || undefined}
+                      onClick={() => openHit(hit)}
+                      className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-[13px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-[current=true]:bg-subtle"
+                    >
+                      <span className="w-12 shrink-0 text-text-muted tabular-nums">
+                        {t('write.find.page', hit.page + 1)}
+                      </span>
+                      <span className="truncate text-text">{hit.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hits.length > SHOWN_HITS && (
+              <p className="m-0 px-2 py-1 text-[13px] text-text-muted">
+                {t('write.find.more', hits.length - SHOWN_HITS)}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
       {tightBoxes.some((one) => one.id !== box?.id) && !seeingOriginal && (
         <div className="flex items-center justify-between gap-3">
           <p role="status" className="m-0 text-[13px] text-pretty text-danger">
@@ -655,7 +744,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               : t('write.overflow.many', tightBoxes.length)}
           </p>
           <Button size="sm" onClick={nextTight}>
-            {t('write.tight.next')}
+            {t(tightBoxes.length === 1 ? 'write.tight.go' : 'write.tight.next')}
           </Button>
         </div>
       )}
@@ -668,6 +757,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 key={index}
                 type="button"
                 aria-label={t('write.goPage', index + 1)}
+                aria-description={tightOn(index) || undefined}
                 aria-current={index === text.page ? 'page' : undefined}
                 // Como en los otros selectores; en rojo, la página con un texto que no entra.
                 className={cn(
@@ -948,11 +1038,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           <ZoomOut />
         </IconButton>
       </Tooltip>
-      <Tooltip content={t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')}>
+      <Tooltip content={zoomHint}>
         <button
           type="button"
           onClick={toggleZoom}
-          aria-label={`${t(zoom === 1 ? 'write.zoomPage' : 'write.zoomFit')} (${zoomLabel})`}
+          aria-label={`${zoomHint} (${zoomLabel})`}
           className="h-8 w-14 rounded-control text-center hover:bg-subtle hover:text-text"
         >
           {zoomLabel}
@@ -1024,8 +1114,16 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         else if (writing) text.redo()
         break
       case 'unselect':
-        if (picked) pages.unselect()
+        // Esc también deja el original y vuelve a los cambios.
+        if (writing && seeingOriginal) setShowOriginal(false)
+        else if (picked) pages.unselect()
         else if (writing) text.unselect()
+        break
+      case 'find':
+        if (!writing) return
+        event.preventDefault()
+        setShowOriginal(false)
+        document.querySelector<HTMLInputElement>('[data-find]')?.focus()
         break
       case 'zoomIn':
       case 'zoomOut':

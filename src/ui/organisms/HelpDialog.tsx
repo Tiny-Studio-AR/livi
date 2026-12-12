@@ -53,6 +53,7 @@ export const HelpDialog = () => {
     [t('help.combo.zoom'), 'help.key.zoom'],
     [t('help.combo.arrows'), 'help.key.write.nudge'],
     ['Ctrl + Z / Y', 'help.key.write.undo'],
+    ['Ctrl + F', 'help.key.write.find'],
     ['F6', 'help.key.write.region'],
   ]
 

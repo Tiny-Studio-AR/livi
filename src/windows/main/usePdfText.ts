@@ -13,6 +13,7 @@ import {
   type Span,
   type TextEdit,
 } from '@/lib/preview'
+import { findSpans, type Hit } from '@/lib/search'
 
 /** Ancho de la página dibujada: nítida a ventana completa y con la pantalla al 150 %. */
 const pageWidth = () => Math.min(2400, Math.round(1100 * (window.devicePixelRatio || 1)))
@@ -206,18 +207,38 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     return addAt(left, Math.min(height - style.size * 0.5, y), style)
   }
 
-  /** Empieza a cambiar un tramo del PDF. Si ya se estaba cambiando, lo elige. */
-  const replace = (index: number) => {
-    const found = texts[page]
+  /** Empieza a cambiar un tramo del PDF, de esta página o de `at`, y va ahí. Si ya se
+   * estaba cambiando, lo elige. */
+  const replace = (index: number, at = page) => {
+    const found = texts[at]
     if (!found || found === 'failed') return
     const span = found.spans[index]
-    const existing = boxes.find((box) => box.page === page && box.replaces === index)
+    if (at !== page) setPage(at)
+    const existing = boxes.find((box) => box.page === at && box.replaces === index)
     if (existing) return setSelected(existing.id)
     if (!span) return
     const id = newId()
     const { x, y, size, text, family, bold, color } = span
-    open({ id, page, x, y, size, text, family, bold, color, replaces: index, original: span })
+    open({ id, page: at, x, y, size, text, family, bold, color, replaces: index, original: span })
     setSelected(id)
+  }
+
+  /** Busca en todas las páginas. Las que todavía no se leyeron se leen ahora, una vez. */
+  const search = async (query: string): Promise<Hit[]> => {
+    if (!path || !query.trim()) return []
+    const all: (PageText | null)[] = []
+    const read: Record<number, PageText | 'failed'> = {}
+    for (let index = 0; index < total; index++) {
+      let found = texts[index]
+      if (!found) {
+        found = await pdfText(path, index).catch(() => 'failed' as const)
+        read[index] = found
+      }
+      all.push(found === 'failed' ? null : found)
+    }
+    if (current.current !== path) return []
+    if (Object.keys(read).length) setTexts((known) => ({ ...read, ...known }))
+    return findSpans(all, query)
   }
 
   const update = (id: string, patch: Partial<TextBox>, key: string | null = null) =>
@@ -292,6 +313,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     addAt,
     addFree,
     replace,
+    search,
     changes: edits.length,
     changedPages: pageList.length,
     /** Las páginas con cambios, desde 0 y en orden. */

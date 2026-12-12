@@ -205,7 +205,9 @@ const Box = ({
 
   useEffect(() => {
     const element = field.current
-    if (!active || !element || document.activeElement === element) return
+    // Desde la búsqueda, el foco se queda en el campo para pasar al siguiente con Enter.
+    const searching = document.activeElement?.hasAttribute('data-find')
+    if (!active || !element || document.activeElement === element || searching) return
     element.focus()
     element.setSelectionRange(element.value.length, element.value.length)
   }, [active])
