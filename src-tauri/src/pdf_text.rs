@@ -459,6 +459,8 @@ fn win_ansi(text: &str) -> Vec<u8> {
     text.chars()
         .map(|letter| match letter {
             '\t' => b' ',
+            // Los controles no se escriben: lo mismo que rechaza `winAnsi.ts`.
+            '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}' => b'?',
             ' '..='~' => letter as u8,
             '\u{a0}'..='\u{ff}' => letter as u32 as u8,
             other => {
@@ -529,7 +531,10 @@ fn draw(edits: &[&TextEdit], view: View) -> Vec<Operation> {
             ));
             out.push(Operation::new(
                 "Tj",
-                vec![Object::String(win_ansi(line), StringFormat::Literal)],
+                vec![Object::String(
+                    win_ansi(line.trim_end_matches('\r')),
+                    StringFormat::Literal,
+                )],
             ));
         }
         out.push(Operation::new("ET", vec![]));
@@ -621,7 +626,9 @@ pub fn write_text(bytes: &[u8], edits: &[TextEdit], total: usize) -> Result<Vec<
             let data = document
                 .get_page_content_with_limit(page, PAGE_LIMIT)
                 .map_err(|_| JobError::Decode)?;
-            let content = Content::decode(&data).map_err(|_| JobError::Decode)?;
+            // Estricto: el permisivo descarta en silencio lo que no entiende y la
+            // página nueva saldría sin eso.
+            let content = Content::decode_strict(&data).map_err(|_| JobError::Decode)?;
             Some(cut(content.operations, &cuts))
         };
 
@@ -876,6 +883,39 @@ mod tests {
         let out = write_text(&bytes, &[edit("Total: 2500", 72.0, 72.0, Some(0))], 1).unwrap();
         let text = all_text(&out);
         assert!(text.contains("2500") && !text.contains("1500"), "{text}");
+    }
+
+    #[test]
+    fn refuses_a_page_it_cannot_read_whole_instead_of_cutting_it() {
+        // lopdf permisivo leería hasta `<zz>` y la página nueva saldría sin la línea
+        // ni "Chau": mejor no guardar que perder contenido en silencio.
+        let mut document = Document::load_mem(&one_page(text_at(72, 720, tj("Hola")), 0)).unwrap();
+        let raw = b"BT /F1 12 Tf 72 720 Td (Hola) Tj ET <zz> Tj 0 0 m 100 100 l S BT /F1 12 Tf 72 700 Td (Chau) Tj ET";
+        let page = *document.get_pages().get(&1).unwrap();
+        let stream = document
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        document
+            .get_object_mut(stream)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .set_plain_content(raw.to_vec());
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        assert!(write_text(&bytes, &[edit("Adiós", 72.0, 720.0, Some(0))], 1).is_err());
+    }
+
+    #[test]
+    fn control_characters_never_reach_the_pdf() {
+        assert_eq!(
+            win_ansi("a\u{1}b\u{7f}c\u{9d}"),
+            [b'a', b'?', b'b', b'?', b'c', b'?']
+        );
     }
 
     #[test]

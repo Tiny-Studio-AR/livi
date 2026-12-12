@@ -4,6 +4,29 @@ What changes in each version of Livi. The format follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 0.1.2 - 2026-12-12
+
+### PDF
+
+- Edit text: click a line to rewrite it in place, or an empty spot to write new
+  text. Font (Arial, Times or Courier), size, bold and color can be changed, and
+  texts can be moved. What is rewritten is removed from the file, not covered.
+- Search the whole PDF (Ctrl + F), see the original page, and jump to each page
+  with changes.
+- Before saving, a warning for text that does not fit and for characters the PDF
+  cannot write. Digitally signed PDFs say the signature stops being valid.
+- Saved next to the original as `-editado`, which keeps counting instead of
+  repeating the suffix.
+
+### The app
+
+- While editing pages or text, What do you want to do? folds into a menu.
+
+### AI assistants
+
+- `read_pdf_text` lists the texts of a page and `edit_pdf_text` rewrites or adds
+  text.
+
 ## 0.1.1 - 2026-12-11
 
 ### The app

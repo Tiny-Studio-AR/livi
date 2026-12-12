@@ -251,6 +251,9 @@ struct State {
     ctm: Matrix,
     color: [f32; 3],
     render: i64,
+    /// El espacio de color de relleno se lee como gris, RGB o CMYK. Con otro (tinta
+    /// plana, indexado, Lab) un número suelto no es un gris: el texto va en negro.
+    device_fill: bool,
 }
 
 /// Un color de relleno en RGB: gris, RGB o CMYK según cuántos números trae.
@@ -305,6 +308,7 @@ pub(crate) fn page_pieces<'a>(
         ctm: Matrix::IDENTITY,
         color: [0.0; 3],
         render: 0,
+        device_fill: true,
     };
     let mut stack = Vec::new();
     let mut text = Matrix::IDENTITY;
@@ -366,6 +370,7 @@ pub(crate) fn page_pieces<'a>(
                     ctm: Matrix::IDENTITY,
                     color: [0.0; 3],
                     render: 0,
+                    device_fill: true,
                 })
             }
             "cm" => {
@@ -373,8 +378,29 @@ pub(crate) fn page_pieces<'a>(
                     state.ctm = Matrix(m).times(state.ctm);
                 }
             }
-            "g" | "rg" | "k" | "sc" | "scn" => {
+            "g" | "rg" | "k" => {
+                state.device_fill = true;
                 if let Some(color) = fill_color(operands) {
+                    state.color = color;
+                }
+            }
+            "cs" => {
+                let space = operands
+                    .first()
+                    .and_then(|o| o.as_name().ok())
+                    .unwrap_or(b"");
+                state.device_fill = matches!(
+                    space,
+                    b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"G" | b"RGB" | b"CMYK"
+                );
+            }
+            "sc" | "scn" => {
+                let color = if state.device_fill {
+                    fill_color(operands)
+                } else {
+                    Some([0.0; 3])
+                };
+                if let Some(color) = color {
                     state.color = color;
                 }
             }

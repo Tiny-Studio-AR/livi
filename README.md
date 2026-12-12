@@ -46,6 +46,10 @@ or in a folder you choose, with what was done in their name (`-compressed`,
 
 - **Edit pages.** See the pages, drag to reorder them, rotate one or all of
   them, remove single pages and save a new PDF.
+- **Edit text.** Click a line to rewrite it in place, or an empty spot to
+  write. What is rewritten is removed from the file, not covered up. Search the
+  whole PDF, see the original page, and get a warning before saving if
+  something does not fit. Use it only with documents you are allowed to change.
 - **Join** PDFs and images into one PDF, in the order of the list and with the
   name you choose, or **split** a PDF into one file per page.
 - **Compress** by recompressing the photos inside. Text stays sharp.

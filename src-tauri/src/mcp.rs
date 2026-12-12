@@ -719,7 +719,8 @@ fn edit_pdf_text(arguments: Value, names: &Names) -> Result<Value, String> {
         return Err("List at least one edit.".to_owned());
     }
     let input = fs::read(&path).map_err(|_| explain(JobError::Read).to_owned())?;
-    let total = pdf::page_count(&input).map_err(|error| explain(error).to_owned())?;
+    let total =
+        jobs::guarded(|| pdf::page_count(&input)).map_err(|error| explain(error).to_owned())?;
     // Lo que no se dice de un tramo reescrito sale del tramo mismo.
     let mut pages: HashMap<u32, pdf_text::PageText> = HashMap::new();
     let mut edits = Vec::with_capacity(asked.edits.len());
@@ -764,11 +765,12 @@ fn edit_pdf_text(arguments: Value, names: &Names) -> Result<Value, String> {
             page,
             x,
             y,
+            // Solo se limita el tamaño pedido: el de un tramo reescrito queda como estaba.
             size: edit
                 .size
+                .map(|size| size.clamp(4.0, 96.0))
                 .or(span.map(|s| s.2))
-                .unwrap_or(12.0)
-                .clamp(4.0, 96.0),
+                .unwrap_or(12.0),
             text: edit.text,
             family: edit.font.or(span.map(|s| s.3)).unwrap_or(Family::Sans),
             bold: edit.bold.or(span.map(|s| s.4)).unwrap_or(false),

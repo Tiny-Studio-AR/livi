@@ -136,7 +136,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const [pickedGoal, setPickedGoal] = useState<Goal | null>(null)
   // El objetivo de la última tarea: decide qué se dice al terminar.
   const [ran, setRan] = useState<Goal | null>(null)
+  // El PDF elegido en cada modo: Editar páginas y Editar texto no se pisan.
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
+  const [pickedText, setPickedText] = useState<string | null>(null)
   // El PDF cuyas páginas se abrieron: sigue cargado al pasar por otro objetivo.
   const [openedPdf, setOpenedPdf] = useState<string | null>(null)
   // El PDF cuyo texto se empezó a cambiar: sigue abierto al pasar por otro objetivo.
@@ -282,17 +284,20 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const rest = !running && waiting.length > 0 && files.some((file) => file.status)
   const left = (kind: FileKind) => waiting.filter((file) => file.kind === kind).length
   const pdfs = files.filter((file) => file.kind === 'pdf')
-  const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
+  // Lo elegido, si no lo que ya estaba abierto: reordenar la lista no cambia de PDF.
+  const pdfAt = (path: string | null) => pdfs.find((file) => file.path === path)
+  const pagesFile = pdfAt(pickedPdf) ?? pdfAt(openedPdf) ?? pdfs[0]
+  const textFile = pdfAt(pickedText) ?? pdfAt(openedText) ?? pdfs[0]
   const edited = editing ? pagesFile : pdfs.find((file) => file.path === openedPdf)
   const pages = usePdfPages(edited?.path ?? null, t('name.pages'), prefs.dest)
-  const texted = writing ? pagesFile : pdfs.find((file) => file.path === openedText)
+  const texted = writing ? textFile : pdfs.find((file) => file.path === openedText)
   const text = usePdfText(texted?.path ?? null, t('name.write'), prefs.dest)
   const total = shown.reduce((sum, file) => sum + file.bytes, 0)
 
   useEffect(() => {
     if (editing && pagesFile) setOpenedPdf(pagesFile.path)
-    if (writing && pagesFile) setOpenedText(pagesFile.path)
-  }, [editing, writing, pagesFile])
+    if (writing && textFile) setOpenedText(textFile.path)
+  }, [editing, writing, pagesFile, textFile])
 
   // Comprime lo que llegó con lo que menos cambia el archivo: mismo formato y tamaño
   // en imágenes, buena calidad en PDF. Después se puede elegir otra cosa y repetir.
@@ -536,11 +541,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const unsavedText = text.changed && !savedText && !text.failed
   /** Hace `action` ya, o pregunta antes si con eso se pierden cambios sin guardar. Con
    * `only`, solo cuentan los cambios de ese PDF. */
-  const guard = (action: () => void, only?: string) => {
+  /** Con `only`, solo si se pierde lo de ese PDF; con `mode`, solo lo de ese modo. */
+  const guard = (action: () => void, only?: string, mode?: 'pages' | 'write') => {
     const lost =
-      unsavedPages && (!only || only === edited?.path)
+      mode !== 'write' && unsavedPages && (!only || only === edited?.path)
         ? 'pages'
-        : unsavedText && (!only || only === texted?.path)
+        : mode !== 'pages' && unsavedText && (!only || only === texted?.path)
           ? 'write'
           : null
     if (lost) setPending({ action, closes: false, goal: lost })
@@ -601,7 +607,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           label={t('field.file')}
           value={pagesFile.path}
           options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
-          onValueChange={(path) => guard(() => setPickedPdf(path))}
+          onValueChange={(path) => guard(() => setPickedPdf(path), undefined, 'pages')}
         />
       )}
       <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.pagesSame')}</p>
@@ -669,12 +675,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const note = 'm-0 rounded-control border border-line-strong p-3 text-[13px] text-pretty text-text'
   const writeStep: ReactNode = (
     <div className="flex flex-col gap-3 px-2.5">
-      {pdfs.length > 1 && pagesFile && (
+      {pdfs.length > 1 && textFile && (
         <Select
           label={t('field.file')}
-          value={pagesFile.path}
+          value={textFile.path}
           options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
-          onValueChange={(path) => guard(() => setPickedPdf(path))}
+          onValueChange={(path) => guard(() => setPickedText(path), undefined, 'write')}
         />
       )}
       {!prefs.legalSeen && (
@@ -999,10 +1005,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       <span aria-hidden>·</span>
       <span className="shrink-0">{pageCount}</span>
     </>
-  ) : writing && pagesFile ? (
+  ) : writing && textFile ? (
     <>
       {title}
-      <span className="truncate">{pagesFile.name}</span>
+      <span className="truncate">{textFile.name}</span>
     </>
   ) : (
     <>
