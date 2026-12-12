@@ -10,6 +10,9 @@ export type Shortcut =
   | 'region'
   | 'previous'
   | 'next'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'zoomFit'
 
 type Key = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -23,6 +26,9 @@ export const shortcutOf = (event: Key, typing: boolean): Shortcut | null => {
   if (key === 'f6') return event.ctrlKey ? null : 'region'
   if (event.ctrlKey) {
     if (key === 'o') return 'add'
+    if (key === '+' || key === '=') return 'zoomIn'
+    if (key === '-') return 'zoomOut'
+    if (key === '0') return 'zoomFit'
     if (key === 'enter') return 'run'
     if (typing) return null
     if (key === 'v') return 'paste'

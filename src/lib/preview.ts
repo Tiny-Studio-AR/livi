@@ -54,6 +54,8 @@ export type Span = {
   family: Family
   bold: boolean
   color: Rgb
+  /** El nombre de la letra original. */
+  font: string
 }
 
 export type PageText = { width: number; height: number; spans: Span[] }

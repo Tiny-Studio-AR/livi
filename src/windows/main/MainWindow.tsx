@@ -4,7 +4,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
 import {
   canRun,
@@ -25,7 +25,7 @@ import { shortcutOf } from '@/lib/shortcuts'
 import { rowPlan } from '@/lib/rowPlan'
 import { findUpdate } from '@/lib/update'
 import type { Family, Rgb } from '@/lib/preview'
-import { Button, IconButton, Segmented, Select, TextField } from '@/ui/atoms'
+import { Button, IconButton, Segmented, Select, TextField, Tooltip } from '@/ui/atoms'
 import { Credit, DropZone, EmptyQueue, Logo, UpdateBar } from '@/ui/molecules'
 import {
   DiscardDialog,
@@ -78,6 +78,9 @@ const inks: { key: 'black' | 'blue' | 'red'; color: Rgb }[] = [
   { key: 'red', color: [0.75, 0.1, 0.1] },
 ]
 
+/** Cuánto se puede acercar la página al editar texto. */
+const zooms = [1, 1.25, 1.5, 2, 3]
+
 const sameColor = (a: Rgb, b: Rgb) => a.every((part, index) => Math.abs(part - b[index]) < 0.01)
 
 /** Las letras del PDF: las de siempre, que cualquier lector tiene. */
@@ -124,6 +127,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     bold: false,
     color: [0, 0, 0],
   })
+  // Cuánto se acerca la página al editar texto, y los textos que no entran en su lugar.
+  const [zoom, setZoom] = useState(1)
+  const [overflow, setOverflow] = useState<string[]>([])
+  // El número de página mientras se escribe.
+  const [pageDraft, setPageDraft] = useState<string | null>(null)
   // El tamaño mientras se escribe: "1" o "10," todavía no son un tamaño.
   const [sizeDraft, setSizeDraft] = useState<string | null>(null)
   // Lo que se iba a hacer cuando había cambios sin guardar, y en qué se estaban haciendo.
@@ -371,11 +379,29 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const writeStatus = () => {
     if (text.failed) return { summary: t('pages.failedHint'), ready: false }
     if (!text.changed) return { summary: t('describe.pagesIdle'), ready: false }
+    // Cuántos cambios hay y en cuántas páginas: lo que se va a guardar, antes de guardarlo.
+    const count =
+      text.changedPages > 1
+        ? t('write.changes.pages', { n: text.changes, p: text.changedPages })
+        : text.changes === 1
+          ? t('write.changes.one')
+          : t('write.changes.many', text.changes)
     return {
-      summary: folder ? t('describe.pagesIn', folder) : t('describe.pages'),
+      summary: `${count} ${folder ? t('describe.pagesIn', folder) : t('describe.pages')}`,
       ready: !text.saving,
     }
   }
+  const goToTyped = () => {
+    const typed = Number(pageDraft)
+    if (pageDraft && typed >= 1) text.goTo(Math.min(typed, text.total) - 1)
+    setPageDraft(null)
+  }
+  const zoomBy = useCallback((step: 1 | -1) => {
+    setZoom((current) => {
+      const at = zooms.indexOf(current)
+      return zooms[Math.min(zooms.length - 1, Math.max(0, at + step))]
+    })
+  }, [])
   const pagesResult = pages.result
     ? 'error' in pages.result
       ? t(`error.${pages.result.error}`)
@@ -487,13 +513,32 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     text.update(box.id, patch)
     setWriteStyle((style) => ({ ...style, ...patch }))
   }
-  const ink = box
-    ? (inks.find((one) => sameColor(one.color, box.color))?.key ?? 'original')
-    : 'black'
+  // Una línea del PDF conserva siempre su color entre las opciones.
+  const original = box && box.replaces !== null ? text.text?.spans[box.replaces] : undefined
+  const ink =
+    original && sameColor(original.color, box?.color ?? [0, 0, 0])
+      ? 'original'
+      : (inks.find((one) => box && sameColor(one.color, box.color))?.key ?? 'original')
+  // La letra que se usa en lugar de la del PDF, si es otra.
+  const swapped = original && !/arial|helvetica|times|courier|liberation/i.test(original.font)
+  const sizeValue = Number((sizeDraft ?? '').replace(',', '.'))
+  const sizeWrong =
+    sizeDraft !== null && !(sizeValue >= sizeRange.min && sizeValue <= sizeRange.max)
   const typeSize = (value: string) => {
     setSizeDraft(value)
     const size = Number(value.replace(',', '.'))
     if (size >= sizeRange.min && size <= sizeRange.max) styleBox({ size })
+  }
+  // Al salir del campo, lo que quedó fuera de rango va al límite más cercano.
+  const leaveSize = () => {
+    if (sizeWrong && Number.isFinite(sizeValue) && sizeValue > 0) {
+      styleBox({ size: Math.min(sizeRange.max, Math.max(sizeRange.min, sizeValue)) })
+    }
+    setSizeDraft(null)
+  }
+  const addText = () => {
+    if (!text.text && !text.textFailed) return
+    text.addFree(writeStyle, text.points, text.points / (text.ratio ?? 0.77))
   }
   const writeStep: ReactNode = (
     <div className="flex flex-col gap-3 px-2.5">
@@ -505,10 +550,27 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           onValueChange={(path) => guard(() => setPickedPdf(path))}
         />
       )}
-      <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.write')}</p>
-      {(text.textFailed || text.text?.spans.length === 0) && (
-        <p className="m-0 text-[13px] text-pretty text-text-soft">{t('write.noText')}</p>
+      {!prefs.legalSeen && (
+        <div
+          role="note"
+          className="flex flex-col gap-2 rounded-control border border-line-strong p-3"
+        >
+          <p className="m-0 text-[13px] text-pretty text-text">{t('write.legal')}</p>
+          <Button className="self-start" onClick={() => onPrefs({ legalSeen: true })}>
+            {t('write.legal.ok')}
+          </Button>
+        </div>
       )}
+      <p className="m-0 text-[13px] text-pretty text-text-soft">
+        {text.textFailed || text.text?.spans.length === 0 ? t('write.noText') : t('describe.write')}
+      </p>
+      <Button
+        icon={<Plus className="size-4" />}
+        onClick={addText}
+        disabled={text.saving || (!text.text && !text.textFailed)}
+      >
+        {t('write.add')}
+      </Button>
       {box ? (
         <>
           <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
@@ -519,6 +581,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               options={families}
               onValueChange={(family) => styleBox({ family })}
             />
+            {swapped && (
+              <p className="col-start-2 m-0 -mt-1 text-[13px] text-pretty text-text-muted">
+                {t('write.fontNote', original.font)}
+              </p>
+            )}
             <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
             <Segmented<'regular' | 'bold'>
               label={t('write.weight')}
@@ -537,28 +604,40 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               inputMode="decimal"
               maxLength={5}
               onValueChange={typeSize}
-              onBlur={() => setSizeDraft(null)}
+              onBlur={leaveSize}
+              aria-invalid={sizeWrong || undefined}
             />
+            {sizeWrong && (
+              <p className="col-start-2 m-0 -mt-1 text-[13px] text-danger">
+                {t('write.size.range', sizeRange)}
+              </p>
+            )}
             <span className="text-[13px] text-text-soft">{t('write.color')}</span>
             <Segmented<'original' | 'black' | 'blue' | 'red'>
               label={t('write.color')}
               value={ink}
               options={[
-                ...(ink === 'original'
+                ...(original
                   ? [{ value: 'original' as const, label: t('write.color.original') }]
                   : []),
                 ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
               ]}
               onValueChange={(key) => {
-                const chosen = inks.find((one) => one.key === key)
-                if (chosen) styleBox({ color: chosen.color })
+                const chosen =
+                  key === 'original' ? original?.color : inks.find((one) => one.key === key)?.color
+                if (chosen) styleBox({ color: chosen })
               }}
             />
           </div>
+          {overflow.includes(box.id) && (
+            <p role="status" className="m-0 text-[13px] text-pretty text-danger">
+              {t('write.overflow')}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {box.replaces !== null && (
               <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
-                {t('write.clear')}
+                {t('write.clearLine')}
               </Button>
             )}
             <Button
@@ -569,9 +648,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             </Button>
           </div>
         </>
-      ) : (
-        <p className="m-0 text-[13px] text-pretty text-text-muted">{t('write.none')}</p>
-      )}
+      ) : null}
       <div className="grid grid-cols-2 gap-2">
         <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
           {t('action.undo')}
@@ -580,9 +657,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           {t('action.redo')}
         </Button>
       </div>
-      <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
-        {t('write.legal')}
-      </p>
+      {prefs.legalSeen && (
+        <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
+          {t('write.legal.short')}
+        </p>
+      )}
     </div>
   )
 
@@ -595,6 +674,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           text: pagesResult,
           onReveal: savedPdf ? () => reveal(savedPdf) : undefined,
           onContinue: savedPdf ? () => replace([savedPdf]) : undefined,
+          continueLabel: t('result.continue.one'),
         }
       : null
     : writing
@@ -603,6 +683,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             text: textResult,
             onReveal: savedText ? () => reveal(savedText) : undefined,
             onContinue: savedText ? () => replace([savedText]) : undefined,
+            continueLabel: t('result.continue.one'),
           }
         : null
       : cancelled
@@ -658,14 +739,6 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     <>
       {title}
       <span className="truncate">{pagesFile.name}</span>
-      {text.total > 0 && (
-        <>
-          <span aria-hidden>·</span>
-          <span className="shrink-0">
-            {t('write.pageOf', { done: text.page + 1, total: text.total })}
-          </span>
-        </>
-      )}
     </>
   ) : (
     <>
@@ -739,6 +812,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         if (picked) pages.unselect()
         else if (writing) text.unselect()
         break
+      case 'zoomIn':
+      case 'zoomOut':
+      case 'zoomFit':
+        if (!writing) return
+        event.preventDefault()
+        if (shortcut === 'zoomFit') setZoom(1)
+        else zoomBy(shortcut === 'zoomIn' ? 1 : -1)
+        break
       case 'previous':
       case 'next':
         if (!writing) return
@@ -790,21 +871,74 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                   </Button>
                 </span>
               ) : writing ? (
-                <span className="flex shrink-0 items-center gap-1">
-                  <IconButton
-                    label={t('pages.previous')}
-                    onClick={() => text.goTo(text.page - 1)}
-                    disabled={text.page === 0}
-                  >
-                    <ChevronLeft />
-                  </IconButton>
-                  <IconButton
-                    label={t('pages.next')}
-                    onClick={() => text.goTo(text.page + 1)}
-                    disabled={text.page >= text.total - 1}
-                  >
-                    <ChevronRight />
-                  </IconButton>
+                <span className="flex shrink-0 items-center gap-1 text-[14px] text-text-soft tabular-nums">
+                  <Tooltip content={t('write.zoomOut')} side="bottom">
+                    <IconButton
+                      label={t('write.zoomOut')}
+                      onClick={() => zoomBy(-1)}
+                      disabled={zoom === zooms[0]}
+                    >
+                      <ZoomOut />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip content={t('write.zoomFit')} side="bottom">
+                    <button
+                      type="button"
+                      onClick={() => setZoom(1)}
+                      className="h-8 w-12 rounded-control text-center hover:bg-subtle hover:text-text"
+                    >
+                      {t('percent', Math.round(zoom * 100))}
+                    </button>
+                  </Tooltip>
+                  <Tooltip content={t('write.zoomIn')} side="bottom">
+                    <IconButton
+                      label={t('write.zoomIn')}
+                      onClick={() => zoomBy(1)}
+                      disabled={zoom === zooms[zooms.length - 1]}
+                    >
+                      <ZoomIn />
+                    </IconButton>
+                  </Tooltip>
+                  {text.total > 1 && (
+                    <>
+                      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                      <Tooltip content={t('pages.previous')} side="bottom">
+                        <IconButton
+                          label={t('pages.previous')}
+                          onClick={() => text.goTo(text.page - 1)}
+                          disabled={text.page === 0}
+                        >
+                          <ChevronLeft />
+                        </IconButton>
+                      </Tooltip>
+                      <label className="flex items-center gap-1.5">
+                        <span>{t('write.pageLabel')}</span>
+                        <input
+                          value={pageDraft ?? String(text.page + 1)}
+                          inputMode="numeric"
+                          maxLength={5}
+                          onChange={(event) => setPageDraft(event.target.value.replace(/\D/g, ''))}
+                          onFocus={(event) => event.currentTarget.select()}
+                          onBlur={goToTyped}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') event.currentTarget.blur()
+                          }}
+                          className="h-7 w-10 rounded-control border border-field bg-canvas text-center text-text outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+                        />
+                        <span>{t('write.of', text.total)}</span>
+                      </label>
+                      <Tooltip content={t('pages.next')} side="bottom">
+                        <IconButton
+                          label={t('pages.next')}
+                          onClick={() => text.goTo(text.page + 1)}
+                          disabled={text.page >= text.total - 1}
+                        >
+                          <ChevronRight />
+                        </IconButton>
+                      </Tooltip>
+                    </>
+                  )}
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                   {backGoal && (
                     <Button
                       variant="ghost"
@@ -955,7 +1089,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             points={text.points}
             textFailed={text.textFailed}
             image={text.image}
-            boxes={text.boxes.filter((one) => one.page === text.page)}
+            boxes={text.boxes
+              .filter((one) => one.page === text.page)
+              .map((one) => ({ ...one, changed: text.isChanged(one) }))}
             selected={text.selected}
             newSize={writeStyle.size}
             onSelect={text.setSelected}
@@ -963,7 +1099,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
             onReplace={text.replace}
             onText={(id, value) => text.update(id, { text: value }, `text:${id}`)}
             onMove={(id, x, y) => text.update(id, { x, y }, `move:${id}`)}
-            onRemove={text.remove}
+            zoom={zoom}
+            onZoom={zoomBy}
+            onOverflow={setOverflow}
             onUnselect={text.unselect}
           />
         ) : editing ? (

@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Move, Trash2, Undo2 } from 'lucide-react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { GripVertical } from 'lucide-react'
+import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import type { Family, PageText, Rgb, Span } from '@/lib/preview'
-import { IconButton, Spinner, Tooltip } from '@/ui/atoms'
+import { Spinner, Tooltip } from '@/ui/atoms'
 
 /** Las fuentes de Windows que miden igual que las del PDF (Helvetica, Times, Courier). */
 const fonts: Record<Family, string> = {
@@ -14,6 +22,11 @@ const fonts: Record<Family, string> = {
 /** Dónde cae la línea de base dentro de un renglón de 1,2 cuerpos, en cuerpos. Sale de
  * las medidas de cada fuente: así lo que se ve acá cae donde queda en el PDF. */
 const baseline: Record<Family, number> = { sans: 0.9465, serif: 0.9375, mono: 0.8665 }
+
+/** La página es siempre papel blanco, también con el tema oscuro: sus marcas van en gris
+ * sobre blanco y el verde queda para lo elegido. */
+const paperLine = 'rgb(0 0 0 / 0.22)'
+const paperHover = 'rgb(0 0 0 / 0.55)'
 
 const css = ([r, g, b]: Rgb) =>
   `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`
@@ -28,6 +41,8 @@ export type CanvasBox = {
   bold: boolean
   color: Rgb
   replaces: number | null
+  /** Cambia algo del PDF: se marca para poder revisarlo antes de guardar. */
+  changed: boolean
 }
 
 type TextCanvasProps = {
@@ -42,16 +57,19 @@ type TextCanvasProps = {
   /** Los textos de esta página. */
   boxes: CanvasBox[]
   selected: string | null
+  /** 1 es el ancho de la ventana; más, la página se acerca. */
+  zoom: number
   /** El tamaño de un texto nuevo, para ponerlo bien donde se hizo clic. */
   newSize: number
+  onZoom: (step: 1 | -1) => void
   onSelect: (id: string) => void
   onAdd: (x: number, y: number) => void
   onReplace: (index: number) => void
   onText: (id: string, text: string) => void
   onMove: (id: string, x: number, y: number) => void
-  /** Saca el texto nuevo o devuelve el tramo a como estaba. */
-  onRemove: (id: string) => void
   onUnselect: () => void
+  /** Los textos que no entran en su lugar: pisan el tramo de al lado o salen de la hoja. */
+  onOverflow: (ids: string[]) => void
 }
 
 /** El color de fondo alrededor de un tramo, para tapar el texto viejo en la vista con el
@@ -105,28 +123,47 @@ const useBackground = (image: string | undefined, width: number) => {
   }
 }
 
+/** Hasta dónde puede llegar un texto sin pisar otro tramo del mismo renglón ni salir de
+ * la hoja, en puntos desde su comienzo. */
+const roomFor = (box: CanvasBox, spans: Span[], points: number) => {
+  const next = spans
+    .filter(
+      (span, index) =>
+        index !== box.replaces &&
+        Math.abs(span.y - box.y) < Math.max(span.size, box.size) * 0.6 &&
+        span.x > box.x + 1,
+    )
+    .reduce((nearest, span) => Math.min(nearest, span.x), points)
+  return next - box.x - 2
+}
+
 type BoxProps = {
   box: CanvasBox
   active: boolean
+  overflow: boolean
+  label: string
   at: (points: number) => string
   /** Cuántos puntos de la página entran en un píxel de la pantalla. */
   pointsPerPixel: () => number
+  /** El ancho del texto en puntos, cada vez que se dibuja. */
+  onWidth: (points: number) => void
   onSelect: () => void
   onText: (text: string) => void
   onMove: (x: number, y: number) => void
-  onRemove: () => void
   onUnselect: () => void
 }
 
 const Box = ({
   box,
   active,
+  overflow,
+  label,
   at,
   pointsPerPixel,
+  onWidth,
   onSelect,
   onText,
   onMove,
-  onRemove,
   onUnselect,
 }: BoxProps) => {
   const t = useT()
@@ -139,6 +176,11 @@ const Box = ({
     element.focus()
     element.setSelectionRange(element.value.length, element.value.length)
   }, [active])
+
+  useLayoutEffect(() => {
+    const element = field.current
+    if (element) onWidth(element.offsetWidth * pointsPerPixel())
+  })
 
   const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault()
@@ -154,8 +196,28 @@ const Box = ({
       start.top + (event.clientY - start.y) * scale,
     )
   }
+  // Con el asa en foco, las flechas mueven de a un punto; con Mayús, de a diez.
+  const nudge = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const step = event.shiftKey ? 10 : 1
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }
+    const move = moves[event.key]
+    if (!move) return
+    event.preventDefault()
+    onMove(box.x + move[0], box.y + move[1])
+  }
 
-  const removeLabel = box.replaces === null ? t('write.remove') : t('write.restore')
+  const outline = overflow
+    ? 'outline-2 outline-danger'
+    : active
+      ? 'outline-2 outline-focus'
+      : box.changed
+        ? 'outline-1 outline-dashed'
+        : 'outline-0 hover:outline-1'
   return (
     <div
       className="absolute"
@@ -166,32 +228,28 @@ const Box = ({
       }}
     >
       {active && (
-        <div className="absolute bottom-full left-0 mb-1.5 flex gap-0.5 rounded-control border border-line bg-canvas p-0.5 text-[14px] shadow-raised">
-          <Tooltip content={t('write.move')} side="top">
-            <IconButton
-              label={t('write.move')}
-              className="cursor-move touch-none"
-              onPointerDown={startDrag}
-              onPointerMove={moveDrag}
-              onPointerUp={() => (drag.current = null)}
-              onPointerCancel={() => (drag.current = null)}
-            >
-              <Move />
-            </IconButton>
-          </Tooltip>
-          <Tooltip content={removeLabel} side="top">
-            <IconButton label={removeLabel} onClick={onRemove}>
-              {box.replaces === null ? <Trash2 /> : <Undo2 />}
-            </IconButton>
-          </Tooltip>
-        </div>
+        <Tooltip content={t('write.move.hint')} side="left">
+          <button
+            type="button"
+            aria-label={t('write.move.hint')}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={() => (drag.current = null)}
+            onPointerCancel={() => (drag.current = null)}
+            onKeyDown={nudge}
+            className="absolute top-1/2 right-full mr-1.5 flex h-6 w-4 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-[4px] border border-line bg-canvas text-text-soft shadow-raised hover:text-text [&_svg]:size-3.5"
+          >
+            <GripVertical />
+          </button>
+        </Tooltip>
       )}
       <textarea
         ref={field}
         value={box.text}
         rows={1}
         spellCheck={false}
-        aria-label={t('write.field')}
+        aria-label={label}
+        aria-invalid={overflow || undefined}
         onChange={(event) => onText(event.target.value)}
         onFocus={onSelect}
         onKeyDown={(event) => {
@@ -200,18 +258,17 @@ const Box = ({
           event.currentTarget.blur()
           onUnselect()
         }}
-        className={
-          'm-0 block min-w-[0.6em] resize-none overflow-hidden border-0 bg-transparent p-0 whitespace-pre select-text [field-sizing:content] outline-offset-2 ' +
-          (active
-            ? 'outline outline-1 outline-focus'
-            : 'hover:outline hover:outline-1 hover:outline-line-strong')
-        }
+        className={cn(
+          'm-0 block min-w-[0.6em] resize-none overflow-hidden border-0 bg-transparent p-0 whitespace-pre outline-offset-2 select-text [field-sizing:content] focus-visible:outline-2',
+          outline,
+        )}
         style={{
           fontFamily: fonts[box.family],
           fontWeight: box.bold ? 700 : 400,
           color: css(box.color),
           lineHeight: 1.2,
           fontSize: 'inherit',
+          outlineColor: overflow || active ? undefined : box.changed ? paperLine : paperHover,
         }}
       />
     </div>
@@ -228,18 +285,50 @@ export const TextCanvas = ({
   image,
   boxes,
   selected,
+  zoom,
   newSize,
+  onZoom,
   onSelect,
   onAdd,
   onReplace,
   onText,
   onMove,
-  onRemove,
   onUnselect,
+  onOverflow,
 }: TextCanvasProps) => {
   const t = useT()
   const sheet = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const background = useBackground(image, points)
+  const widths = useRef(new Map<string, number>())
+  const [over, setOver] = useState<string[]>([])
+  const spans = text?.spans ?? []
+
+  // Ctrl + rueda acerca y aleja, como en cualquier visor; la rueda sola desplaza.
+  useEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      onZoom(event.deltaY < 0 ? 1 : -1)
+    }
+    element.addEventListener('wheel', wheel, { passive: false })
+    return () => element.removeEventListener('wheel', wheel)
+  }, [onZoom])
+
+  // Después de cada dibujo se mira qué textos no entran; se avisa solo si cambió.
+  useEffect(() => {
+    const next = boxes
+      .filter(
+        (box) =>
+          box.text.trim() !== '' && (widths.current.get(box.id) ?? 0) > roomFor(box, spans, points),
+      )
+      .map((box) => box.id)
+    if (next.join(',') === over.join(',')) return
+    setOver(next)
+    onOverflow(next)
+  })
 
   if ((!text && !textFailed) || !ratio) {
     return (
@@ -254,8 +343,8 @@ export const TextCanvas = ({
   const replaced = new Map(
     boxes.filter((box) => box.replaces !== null).map((box) => [box.replaces as number, box]),
   )
-  const spans = text?.spans ?? []
 
+  // Un clic en lo vacío deja el texto que se estaba escribiendo y empieza otro ahí.
   const press = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     const target = event.target as HTMLElement
@@ -264,7 +353,6 @@ export const TextCanvas = ({
     if (selected) {
       ;(document.activeElement as HTMLElement | null)?.blur()
       onUnselect()
-      return
     }
     const rect = event.currentTarget.getBoundingClientRect()
     const scale = points / rect.width
@@ -274,13 +362,17 @@ export const TextCanvas = ({
   }
 
   return (
-    <div className="h-full overflow-auto bg-subtle px-6 py-8">
+    <div ref={scroller} className="h-full overflow-auto bg-subtle px-6 py-8">
       <div
         ref={sheet}
-        onPointerDown={press}
-        className="relative mx-auto w-[min(100%,60rem)] cursor-text bg-white shadow-raised [container-type:inline-size]"
-        style={{ aspectRatio: ratio }}
+        role="group"
         aria-label={t('write.page')}
+        onPointerDown={press}
+        className="group/sheet relative mx-auto cursor-crosshair bg-white shadow-raised [container-type:inline-size]"
+        style={{
+          aspectRatio: ratio,
+          width: zoom === 1 ? 'min(100%, 60rem)' : `${60 * zoom}rem`,
+        }}
       >
         {image ? (
           <img src={image} alt="" draggable={false} className="block size-full" />
@@ -310,31 +402,49 @@ export const TextCanvas = ({
               />
             )
           }
+          // Con el mouse sobre la hoja se marca todo lo que se puede cambiar.
           return (
             <button
               key={index}
               type="button"
               aria-label={t('write.change', span.text)}
               onClick={() => onReplace(index)}
-              className="absolute cursor-text rounded-[2px] border-0 bg-transparent p-0 hover:outline hover:outline-1 hover:outline-focus focus-visible:outline-2"
-              style={{ left: at(span.x - 1), top, width: at(span.width + 2), height }}
+              className="absolute cursor-text rounded-[2px] border-0 bg-transparent p-0 outline-offset-1 group-hover/sheet:outline-1 group-hover/sheet:outline-dashed hover:outline-solid focus-visible:outline-2 focus-visible:outline-solid"
+              style={{
+                left: at(span.x - 1),
+                top,
+                width: at(span.width + 2),
+                height,
+                outlineColor: paperLine,
+              }}
+              onMouseEnter={(event) => (event.currentTarget.style.outlineColor = paperHover)}
+              onMouseLeave={(event) => (event.currentTarget.style.outlineColor = paperLine)}
+              onFocus={(event) => (event.currentTarget.style.outlineColor = 'var(--color-focus)')}
+              onBlur={(event) => (event.currentTarget.style.outlineColor = paperLine)}
             />
           )
         })}
-        {boxes.map((box) => (
-          <Box
-            key={box.id}
-            box={box}
-            active={box.id === selected}
-            at={at}
-            pointsPerPixel={pointsPerPixel}
-            onSelect={() => onSelect(box.id)}
-            onText={(value) => onText(box.id, value)}
-            onMove={(x, y) => onMove(box.id, x, y)}
-            onRemove={() => onRemove(box.id)}
-            onUnselect={onUnselect}
-          />
-        ))}
+        {boxes.map((box) => {
+          const original = box.replaces !== null ? spans[box.replaces]?.text : undefined
+          return (
+            <Box
+              key={box.id}
+              box={box}
+              active={box.id === selected}
+              overflow={over.includes(box.id)}
+              label={
+                original !== undefined ? t('write.field.replace', original) : t('write.field.new')
+              }
+              at={at}
+              pointsPerPixel={pointsPerPixel}
+              onWidth={(width) => widths.current.set(box.id, width)}
+              onSelect={() => onSelect(box.id)}
+              onText={(value) => onText(box.id, value)}
+              onMove={(x, y) => onMove(box.id, x, y)}
+              onUnselect={onUnselect}
+            />
+          )
+        })}
       </div>
     </div>
   )

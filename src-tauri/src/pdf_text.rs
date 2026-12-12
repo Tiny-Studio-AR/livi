@@ -39,6 +39,8 @@ pub struct Span {
     pub family: Family,
     pub bold: bool,
     pub color: [f32; 3],
+    /// El nombre de la letra original, para decir cuál se reemplaza.
+    pub font: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -174,6 +176,47 @@ fn style_of(name: &str) -> (Family, bool) {
     (family, bold)
 }
 
+/// Cómo se ve un pedazo: familia, peso y color. Dos pedazos con otro aspecto no van
+/// en el mismo tramo.
+#[derive(Clone, Copy, PartialEq)]
+struct Look {
+    family: Family,
+    bold: bool,
+    color: [u8; 3],
+}
+
+impl Look {
+    fn of(piece: &Piece) -> Look {
+        let (family, bold) = style_of(&piece.font);
+        Look {
+            family,
+            bold,
+            color: piece.color.map(|part| (part * 255.0).round() as u8),
+        }
+    }
+}
+
+/// El nombre de una fuente como lo reconoce una persona: "ABCDEF+TimesNewRomanPS-BoldMT"
+/// pasa a "Times New Roman".
+fn font_label(name: &str) -> String {
+    let name = name.rsplit('+').next().unwrap_or(name);
+    let name = name.split(['-', ',']).next().unwrap_or(name);
+    let name = name
+        .trim_end_matches("MT")
+        .trim_end_matches("PS")
+        .trim_end_matches("Std");
+    let mut out = String::new();
+    let mut previous: Option<char> = None;
+    for letter in name.chars() {
+        if letter.is_uppercase() && previous.is_some_and(char::is_lowercase) {
+            out.push(' ');
+        }
+        out.push(letter);
+        previous = Some(letter);
+    }
+    out
+}
+
 /// Un tramo de la página y lo que hay que tocar del contenido para borrarlo:
 /// cada texto con su operación y lo que corre, para que lo demás no se mueva.
 struct Found {
@@ -236,13 +279,21 @@ fn spans_of<'a>(
         row.sort_by(|a, b| a.x.total_cmp(&b.x));
         let mut parts: Vec<Vec<Piece>> = Vec::new();
         let mut end = f32::MIN;
+        let mut look: Option<Look> = None;
         for piece in row {
             // Un hueco grande separa tramos: un rótulo y su valor, columnas de una tabla.
             // Un espacio entre palabras mide un cuarto de cuerpo; un cuerpo entero ya es otra columna.
             let wide_gap = piece.x - end > size * 0.9;
+            // Otro estilo también es otro tramo: en "Fecha: 12 de mayo" con el rótulo en
+            // negrita, cada parte se cambia sin perder la suya. Los espacios no cuentan.
+            let blank = piece.text.trim().is_empty();
+            let restyled = !blank && look.is_some_and(|look| look != Look::of(&piece));
+            if !blank {
+                look = Some(Look::of(&piece));
+            }
             end = end.max(piece.end);
             match parts.last_mut() {
-                Some(part) if !wide_gap => part.push(piece),
+                Some(part) if !wide_gap && !restyled => part.push(piece),
                 _ => parts.push(vec![piece]),
             }
         }
@@ -268,6 +319,7 @@ fn spans_of<'a>(
                     family,
                     bold,
                     color: lead.color,
+                    font: font_label(&lead.font),
                 },
                 cuts: part
                     .iter()
@@ -595,11 +647,15 @@ mod tests {
             "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
             "Encoding" => "WinAnsiEncoding",
         });
+        let bold = document.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica-Bold",
+            "Encoding" => "WinAnsiEncoding",
+        });
         let content = Content { operations }.encode().unwrap();
         let stream = document.add_object(Stream::new(dictionary! {}, content));
         let page = document.add_object(dictionary! {
             "Type" => "Page", "Parent" => pages_id, "Contents" => stream,
-            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font, "F2" => bold } },
             "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
             "Rotate" => rotate,
         });
@@ -782,6 +838,37 @@ mod tests {
     fn spanish_letters_fit_the_standard_fonts() {
         assert_eq!(win_ansi("ñÁ€“x”"), [0xF1, 0xC1, 0x80, 0x93, b'x', 0x94]);
         assert_eq!(win_ansi("→"), [b'?']);
+    }
+
+    #[test]
+    fn a_bold_label_and_its_value_are_two_spans() {
+        let bold = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F2".into(), 12.into()]),
+            Operation::new("Td", vec![72.into(), 720.into()]),
+            tj("Fecha: "),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            tj("12 de mayo"),
+            Operation::new("ET", vec![]),
+        ];
+        let bytes = one_page(bold, 0);
+        let texts: Vec<String> = page_text(&bytes, 0)
+            .unwrap()
+            .spans
+            .into_iter()
+            .map(|span| format!("{}:{}", span.text, span.bold))
+            .collect();
+        assert_eq!(texts, ["Fecha::true", "12 de mayo:false"]);
+    }
+
+    #[test]
+    fn names_fonts_like_people_do() {
+        assert_eq!(
+            font_label("ABCDEF+TimesNewRomanPS-BoldMT"),
+            "Times New Roman"
+        );
+        assert_eq!(font_label("Calibri,Bold"), "Calibri");
+        assert_eq!(font_label("ArialMT"), "Arial");
     }
 
     #[test]

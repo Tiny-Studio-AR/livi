@@ -169,6 +169,21 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     return id
   }
 
+  /** Un texto nuevo sin clic, para el teclado: a la izquierda, debajo de los que ya hay. */
+  const addFree = (style: BoxStyle, width: number, height: number) => {
+    const found = texts[page]
+    const spans = found && found !== 'failed' ? found.spans : []
+    const lines = [
+      ...spans.map((span) => span.y),
+      ...boxes
+        .filter((box) => box.page === page)
+        .map((box) => box.y + (box.text.split('\n').length - 1) * box.size * 1.2),
+    ]
+    const left = spans.length ? Math.min(...spans.map((span) => span.x)) : width * 0.1
+    const y = lines.length ? Math.max(...lines) + style.size * 2.4 : height * 0.1
+    return addAt(left, Math.min(height - style.size * 0.5, y), style)
+  }
+
   /** Empieza a cambiar un tramo del PDF. Si ya se estaba cambiando, lo elige. */
   const replace = (index: number) => {
     const found = texts[page]
@@ -209,6 +224,7 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
 
   const edits = boxes.filter(counts)
   const changed = edits.length > 0
+  const changedPages = new Set(edits.map((box) => box.page)).size
 
   const save = async () => {
     if (!path || !changed) return
@@ -233,7 +249,10 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
       outcome = { error: error as JobError }
     }
     setSaving(false)
-    if (current.current === path) setResult(outcome)
+    if (current.current !== path) return
+    setResult(outcome)
+    // Lo guardado queda a la vista, sin un texto elegido que invite a seguir tocándolo.
+    if ('path' in outcome) setSelected(null)
   }
 
   const found = texts[page]
@@ -252,7 +271,11 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     selected,
     setSelected,
     addAt,
+    addFree,
     replace,
+    changes: edits.length,
+    changedPages,
+    isChanged: counts,
     update,
     remove,
     unselect,

@@ -133,6 +133,13 @@ pub(crate) struct Saved {
 /// exista. El sufijo dice qué se le hizo al archivo.
 pub fn candidate(input: &Path, suffix: &str, extension: &str, attempt: u32) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    // Lo que ya pasó por lo mismo no repite el sufijo: "foto-editado" sigue como
+    // "foto-editado-2", no "foto-editado-editado".
+    let ending = format!("-{suffix}");
+    let (stem, attempt) = match stem.strip_suffix(&ending) {
+        Some(base) if !base.is_empty() => (base.to_owned(), attempt + 1),
+        _ => (stem.into_owned(), attempt),
+    };
     let name = match attempt {
         1 => format!("{stem}-{suffix}.{extension}"),
         n => format!("{stem}-{suffix}-{n}.{extension}"),
@@ -783,6 +790,12 @@ mod tests {
         assert_eq!(
             candidate(input, "comprimido", "webp", 3),
             Path::new("C:/fotos/viaje-comprimido-3.webp")
+        );
+        // Lo editado otra vez sigue la cuenta en lugar de repetir el sufijo.
+        let edited = Path::new("C:/docs/constancia-editado.pdf");
+        assert_eq!(
+            candidate(edited, "editado", "pdf", 1),
+            Path::new("C:/docs/constancia-editado-2.pdf")
         );
     }
 

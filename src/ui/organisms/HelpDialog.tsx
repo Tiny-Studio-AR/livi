@@ -50,6 +50,7 @@ export const HelpDialog = () => {
     ['Esc', 'help.key.write.done'],
     [t('help.combo.remove'), 'help.key.write.delete'],
     [t('help.combo.pageTurn'), 'help.key.pageTurn'],
+    [t('help.combo.zoom'), 'help.key.zoom'],
   ]
 
   return (
@@ -90,8 +91,9 @@ export const HelpDialog = () => {
               <KeyList title={t('help.write')} keys={write} />
             </div>
             <p className="mt-5 mb-0 border-t border-line pt-4 text-[13px] text-pretty text-text-soft">
-              {t('write.legal')}
+              {t('help.write.rotated')}
             </p>
+            <p className="mt-2 mb-0 text-[13px] text-pretty text-text-soft">{t('write.legal')}</p>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
