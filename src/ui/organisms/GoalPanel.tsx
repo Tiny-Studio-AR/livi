@@ -105,7 +105,7 @@ type GoalPanelProps = {
   join: { name: string; fallback: string; onName: (name: string) => void }
   running: boolean
   progress: { done: number; total: number }
-  /** Editar páginas trae su propio paso, su resumen y su estado. */
+  /** Editar páginas y Editar texto traen su propio paso, su resumen y su estado. */
   pages?: { summary: string; ready: boolean; step: ReactNode }
   result?: ActionResult | null
   onGoal: (goal: Goal) => void
@@ -353,6 +353,7 @@ export const GoalPanel = ({
           </Group>
         )
       case 'pages':
+      case 'write':
         return pages?.step ?? null
     }
   }
@@ -391,7 +392,9 @@ export const GoalPanel = ({
         runLabel={runLabel}
         running={running}
         progress={pages ? undefined : progress}
-        busyLabel={goal === 'pages' ? t('pages.saving') : t(`running.${goal}`)}
+        busyLabel={
+          pages ? t('pages.saving') : t(`running.${goal as Exclude<Goal, 'pages' | 'write'>}`)
+        }
         disabled={!ready}
         result={result}
         onRun={onRun}

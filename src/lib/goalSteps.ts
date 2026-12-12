@@ -26,12 +26,12 @@ const pdfConvert = (to: Settings['pdfTo'], t: Translate, dest: Dest): JobStart =
   }
 }
 
-/** Las tareas de cada objetivo. Páginas no está: se guarda desde su propia vista.
+/** Las tareas de cada objetivo. Editar páginas y Editar texto no están: se guardan desde su propia vista.
  * Los archivos nuevos llevan en el nombre lo que se les hizo, en el idioma de la app;
  * el PDF de juntar puede llevar uno propio (`joinName`). Todo va a `dest`, la carpeta
  * elegida en Configuración, o al lado de cada original. */
 export const stepsFor = (
-  goal: Exclude<Goal, 'pages'>,
+  goal: Exclude<Goal, 'pages' | 'write'>,
   settings: Settings,
   t: Translate,
   dest: Dest,

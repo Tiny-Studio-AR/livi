@@ -16,7 +16,7 @@ import {
 const counts = (image: number, pdf: number, text: number) => ({ image, pdf, text })
 
 test('con un PDF solo, lo primero que se ofrece es comprimir', () => {
-  assert.deepEqual(goalsFor(counts(0, 1, 0)), ['shrink', 'join', 'convert', 'pages'])
+  assert.deepEqual(goalsFor(counts(0, 1, 0)), ['shrink', 'join', 'convert', 'pages', 'write'])
 })
 
 test('cada lista ofrece solo lo que se puede hacer con ella', () => {

@@ -39,6 +39,51 @@ export const pdfThumbnails = async (path: string, indexes: number[], width: numb
   return urls
 }
 
+export type Family = 'sans' | 'serif' | 'mono'
+
+export type Rgb = [number, number, number]
+
+/** Un tramo de texto de la página, en puntos desde arriba a la izquierda de la página como
+ * se ve. `y` es la línea de base. */
+export type Span = {
+  x: number
+  y: number
+  width: number
+  size: number
+  text: string
+  family: Family
+  bold: boolean
+  color: Rgb
+}
+
+export type PageText = { width: number; height: number; spans: Span[] }
+
+/** Un texto para escribir. Con `replaces`, ocupa el lugar de ese tramo de la página. */
+export type TextEdit = {
+  page: number
+  x: number
+  y: number
+  size: number
+  text: string
+  family: Family
+  bold: boolean
+  color: Rgb
+  replaces: number | null
+}
+
+/** Si falla, rechaza con un código de JobError. */
+export const pdfText = (path: string, index: number) =>
+  invoke<PageText>('pdf_text', { path, index })
+
+/** Si falla, rechaza con un código de JobError. */
+export const writePdfText = (
+  path: string,
+  edits: TextEdit[],
+  total: number,
+  suffix: string,
+  dest: Dest,
+) => invoke<EditedPdf>('write_pdf_text', { path, edits, total, suffix, dest })
+
 /** Si falla, rechaza con un código de JobError. */
 export const editPdf = (
   path: string,

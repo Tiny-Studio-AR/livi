@@ -2,7 +2,7 @@ import type { FileKind } from './ipc.ts'
 import type { ImageFormat, ImageOptions, PdfLevel } from './jobs.ts'
 
 /** Lo que la persona quiere lograr. Livi resuelve qué hacer con cada tipo de archivo. */
-export type Goal = 'shrink' | 'join' | 'convert' | 'resize' | 'pages'
+export type Goal = 'shrink' | 'join' | 'convert' | 'resize' | 'pages' | 'write'
 
 /** `custom` es "Ajustar": formato, calidad y tamaño elegidos a mano. */
 export type CompressPreset = 'whatsapp' | 'mail' | 'web' | 'weight' | 'custom'
@@ -119,7 +119,7 @@ export const fileKinds: FileKind[] = ['image', 'pdf', 'text']
 /** Cuántos archivos hay de cada tipo. */
 export type Counts = Record<FileKind, number>
 
-const order: Goal[] = ['shrink', 'join', 'convert', 'resize', 'pages']
+const order: Goal[] = ['shrink', 'join', 'convert', 'resize', 'pages', 'write']
 
 const kindsOf: Record<Goal, FileKind[]> = {
   shrink: ['image', 'pdf'],
@@ -127,6 +127,7 @@ const kindsOf: Record<Goal, FileKind[]> = {
   convert: ['image', 'pdf', 'text'],
   resize: ['image'],
   pages: ['pdf'],
+  write: ['pdf'],
 }
 
 /** Si el objetivo hace algo con ese tipo de archivo. */

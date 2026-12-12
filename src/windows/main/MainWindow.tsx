@@ -4,7 +4,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { ArrowLeft, Plus, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
 import {
   canRun,
@@ -24,7 +24,8 @@ import { loadSettings, saveSettings } from '@/lib/remember'
 import { shortcutOf } from '@/lib/shortcuts'
 import { rowPlan } from '@/lib/rowPlan'
 import { findUpdate } from '@/lib/update'
-import { Button, IconButton, Segmented, Select } from '@/ui/atoms'
+import type { Family, Rgb } from '@/lib/preview'
+import { Button, IconButton, Segmented, Select, TextField } from '@/ui/atoms'
 import { Credit, DropZone, EmptyQueue, Logo, UpdateBar } from '@/ui/molecules'
 import {
   DiscardDialog,
@@ -33,11 +34,13 @@ import {
   HelpDialog,
   PageGrid,
   SettingsDialog,
+  TextCanvas,
   Welcome,
 } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
+import { DEFAULT_SIZE, sizeRange, usePdfText, type BoxStyle } from './usePdfText'
 
 const extensions = [
   'pdf',
@@ -68,6 +71,22 @@ const SMALL_SAVING = 0.1
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
 
+/** Los colores del texto nuevo: los de una birome y el de corregir. */
+const inks: { key: 'black' | 'blue' | 'red'; color: Rgb }[] = [
+  { key: 'black', color: [0, 0, 0] },
+  { key: 'blue', color: [0.05, 0.2, 0.6] },
+  { key: 'red', color: [0.75, 0.1, 0.1] },
+]
+
+const sameColor = (a: Rgb, b: Rgb) => a.every((part, index) => Math.abs(part - b[index]) < 0.01)
+
+/** Las letras del PDF: las de siempre, que cualquier lector tiene. */
+const families: { value: Family; label: string }[] = [
+  { value: 'sans', label: 'Arial' },
+  { value: 'serif', label: 'Times' },
+  { value: 'mono', label: 'Courier' },
+]
+
 const PRIVACY = 'https://github.com/Tiny-Studio-AR/livi/blob/main/'
 
 type MainWindowProps = {
@@ -96,8 +115,23 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
   // El PDF cuyas páginas se abrieron: sigue cargado al pasar por otro objetivo.
   const [openedPdf, setOpenedPdf] = useState<string | null>(null)
-  // Lo que se iba a hacer cuando había páginas cambiadas sin guardar.
-  const [pending, setPending] = useState<{ action: () => void; closes: boolean } | null>(null)
+  // El PDF cuyo texto se empezó a cambiar: sigue abierto al pasar por otro objetivo.
+  const [openedText, setOpenedText] = useState<string | null>(null)
+  // Cómo sale el próximo texto nuevo: como el último que se tocó.
+  const [writeStyle, setWriteStyle] = useState<BoxStyle>({
+    size: DEFAULT_SIZE,
+    family: 'sans',
+    bold: false,
+    color: [0, 0, 0],
+  })
+  // El tamaño mientras se escribe: "1" o "10," todavía no son un tamaño.
+  const [sizeDraft, setSizeDraft] = useState<string | null>(null)
+  // Lo que se iba a hacer cuando había cambios sin guardar, y en qué se estaban haciendo.
+  const [pending, setPending] = useState<{
+    action: () => void
+    closes: boolean
+    goal: 'pages' | 'write'
+  } | null>(null)
   // Llegaron archivos con una tarea en marcha: no entran, y se avisa.
   const [refused, setRefused] = useState(false)
   const ranLatest = useRef(ran)
@@ -191,6 +225,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const goals = goalsFor({ image: allOf('image'), pdf: allOf('pdf'), text: allOf('text') })
   const goal = pickedGoal && goals.includes(pickedGoal) ? pickedGoal : (goals[0] ?? null)
   const editing = goal === 'pages'
+  const writing = goal === 'write'
 
   // Con más de un tipo de archivo se puede trabajar con uno solo, de los que el objetivo
   // toca: lo que se ve en la lista es lo que se usa.
@@ -205,7 +240,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // Lo que el objetivo toca y quedó sin hacer: llegó después de un resultado o la tarea
   // se canceló antes. Se hace solo eso, sin repetir lo que ya está guardado.
   const waiting =
-    goal && !editing && goal !== 'join'
+    goal && !editing && !writing && goal !== 'join'
       ? shown.filter((file) => touches(goal, file.kind) && !file.status)
       : []
   const rest = !running && waiting.length > 0 && files.some((file) => file.status)
@@ -214,11 +249,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const pagesFile = pdfs.find((file) => file.path === pickedPdf) ?? pdfs[0]
   const edited = editing ? pagesFile : pdfs.find((file) => file.path === openedPdf)
   const pages = usePdfPages(edited?.path ?? null, t('name.pages'), prefs.dest)
+  const texted = writing ? pagesFile : pdfs.find((file) => file.path === openedText)
+  const text = usePdfText(texted?.path ?? null, t('name.write'), prefs.dest)
   const total = shown.reduce((sum, file) => sum + file.bytes, 0)
 
   useEffect(() => {
     if (editing && pagesFile) setOpenedPdf(pagesFile.path)
-  }, [editing, pagesFile])
+    if (writing && pagesFile) setOpenedText(pagesFile.path)
+  }, [editing, writing, pagesFile])
 
   // Comprime lo que llegó con lo que menos cambia el archivo: mismo formato y tamaño
   // en imágenes, buena calidad en PDF. Después se puede elegir otra cosa y repetir.
@@ -260,7 +298,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   }
   const reveal = (path: string) => revealItemInDir(path).catch(() => undefined)
   const run = () => {
-    if (!goal || goal === 'pages') return
+    if (!goal || goal === 'pages' || goal === 'write') return
     setRan(goal)
     const only = rest
       ? new Set(waiting.map((file) => file.path))
@@ -271,7 +309,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   }
   /** Vuelve a intentar con un solo archivo, con lo que está elegido ahora. */
   const retry = (path: string) => {
-    if (!goal || goal === 'pages' || running) return
+    if (!goal || goal === 'pages' || goal === 'write' || running) return
     setRan(goal)
     queue.run(stepsFor(goal, settings, t, prefs.dest, joinName), new Set([path]))
   }
@@ -330,18 +368,42 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       ready: !pages.saving,
     }
   }
+  const writeStatus = () => {
+    if (text.failed) return { summary: t('pages.failedHint'), ready: false }
+    if (!text.changed) return { summary: t('describe.pagesIdle'), ready: false }
+    return {
+      summary: folder ? t('describe.pagesIn', folder) : t('describe.pages'),
+      ready: !text.saving,
+    }
+  }
   const pagesResult = pages.result
     ? 'error' in pages.result
       ? t(`error.${pages.result.error}`)
       : t('result.savedAs', baseName(pages.result.path))
     : null
   const savedPdf = pages.result && 'path' in pages.result ? pages.result.path : null
+  const textResult = text.result
+    ? 'error' in text.result
+      ? t(`error.${text.result.error}`)
+      : t('result.savedAs', baseName(text.result.path))
+    : null
+  const savedText = text.result && 'path' in text.result ? text.result.path : null
 
-  // Hay páginas giradas, sacadas o movidas que todavía no son un PDF nuevo.
-  const unsaved = pages.changed && !savedPdf && !pages.failed
-  /** Hace `action` ya, o pregunta antes si con eso se pierden cambios de páginas. */
-  const guard = (action: () => void, loses = true) =>
-    unsaved && loses ? setPending({ action, closes: false }) : action()
+  // Hay páginas giradas, sacadas o movidas, o texto cambiado, que todavía no son un PDF nuevo.
+  const unsavedPages = pages.changed && !savedPdf && !pages.failed
+  const unsavedText = text.changed && !savedText && !text.failed
+  /** Hace `action` ya, o pregunta antes si con eso se pierden cambios sin guardar. Con
+   * `only`, solo cuentan los cambios de ese PDF. */
+  const guard = (action: () => void, only?: string) => {
+    const lost =
+      unsavedPages && (!only || only === edited?.path)
+        ? 'pages'
+        : unsavedText && (!only || only === texted?.path)
+          ? 'write'
+          : null
+    if (lost) setPending({ action, closes: false, goal: lost })
+    else action()
+  }
 
   const clear = () =>
     guard(() => {
@@ -355,7 +417,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       setJoinName('')
       setFilter('all')
     })
-  const remove = (path: string) => guard(() => queue.remove(path), path === edited?.path)
+  const remove = (path: string) => guard(() => queue.remove(path), path)
   const restore = () => {
     queue.restore()
     setFilter('all')
@@ -367,21 +429,22 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   // De Editar páginas se vuelve a lo que se estaba haciendo con la lista.
   const listGoal = useRef<Goal | null>(null)
-  if (goal && !editing) listGoal.current = goal
+  if (goal && !editing && !writing) listGoal.current = goal
   const backGoal =
     listGoal.current && goals.includes(listGoal.current)
       ? listGoal.current
-      : goals.find((option) => option !== 'pages')
+      : goals.find((option) => option !== 'pages' && option !== 'write')
 
   // Cerrar la ventana también pierde lo que no se guardó: se pregunta igual.
-  const unsavedLatest = useRef(unsaved)
-  unsavedLatest.current = unsaved
+  const unsavedLatest = useRef<'pages' | 'write' | null>(null)
+  unsavedLatest.current = unsavedPages ? 'pages' : unsavedText ? 'write' : null
   useEffect(() => {
     const main = getCurrentWindow()
     const off = main.onCloseRequested((event) => {
-      if (!unsavedLatest.current) return
+      const lost = unsavedLatest.current
+      if (!lost) return
       event.preventDefault()
-      setPending({ action: () => main.destroy(), closes: true })
+      setPending({ action: () => main.destroy(), closes: true, goal: lost })
     })
     return () => {
       off.then((fn) => fn())
@@ -417,6 +480,112 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     </div>
   )
 
+  // El segundo paso de Editar texto: cómo se ve el texto elegido y cómo volver atrás.
+  const box = text.boxes.find((one) => one.id === text.selected)
+  const styleBox = (patch: Partial<BoxStyle>) => {
+    if (!box) return
+    text.update(box.id, patch)
+    setWriteStyle((style) => ({ ...style, ...patch }))
+  }
+  const ink = box
+    ? (inks.find((one) => sameColor(one.color, box.color))?.key ?? 'original')
+    : 'black'
+  const typeSize = (value: string) => {
+    setSizeDraft(value)
+    const size = Number(value.replace(',', '.'))
+    if (size >= sizeRange.min && size <= sizeRange.max) styleBox({ size })
+  }
+  const writeStep: ReactNode = (
+    <div className="flex flex-col gap-3 px-2.5">
+      {pdfs.length > 1 && pagesFile && (
+        <Select
+          label={t('field.file')}
+          value={pagesFile.path}
+          options={pdfs.map((file) => ({ value: file.path, label: file.name }))}
+          onValueChange={(path) => guard(() => setPickedPdf(path))}
+        />
+      )}
+      <p className="m-0 text-[13px] text-pretty text-text-soft">{t('describe.write')}</p>
+      {(text.textFailed || text.text?.spans.length === 0) && (
+        <p className="m-0 text-[13px] text-pretty text-text-soft">{t('write.noText')}</p>
+      )}
+      {box ? (
+        <>
+          <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+            <span className="text-[13px] text-text-soft">{t('write.font')}</span>
+            <Segmented<Family>
+              label={t('write.font')}
+              value={box.family}
+              options={families}
+              onValueChange={(family) => styleBox({ family })}
+            />
+            <span className="text-[13px] text-text-soft">{t('write.weight')}</span>
+            <Segmented<'regular' | 'bold'>
+              label={t('write.weight')}
+              value={box.bold ? 'bold' : 'regular'}
+              options={[
+                { value: 'regular', label: t('write.regular') },
+                { value: 'bold', label: t('write.bold') },
+              ]}
+              onValueChange={(weight) => styleBox({ bold: weight === 'bold' })}
+            />
+            <span className="text-[13px] text-text-soft">{t('write.size')}</span>
+            <TextField
+              label={t('write.size')}
+              value={sizeDraft ?? String(Math.round(box.size * 10) / 10)}
+              unit="pt"
+              inputMode="decimal"
+              maxLength={5}
+              onValueChange={typeSize}
+              onBlur={() => setSizeDraft(null)}
+            />
+            <span className="text-[13px] text-text-soft">{t('write.color')}</span>
+            <Segmented<'original' | 'black' | 'blue' | 'red'>
+              label={t('write.color')}
+              value={ink}
+              options={[
+                ...(ink === 'original'
+                  ? [{ value: 'original' as const, label: t('write.color.original') }]
+                  : []),
+                ...inks.map((one) => ({ value: one.key, label: t(`write.color.${one.key}`) })),
+              ]}
+              onValueChange={(key) => {
+                const chosen = inks.find((one) => one.key === key)
+                if (chosen) styleBox({ color: chosen.color })
+              }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {box.replaces !== null && (
+              <Button onClick={() => text.update(box.id, { text: '' })} disabled={!box.text}>
+                {t('write.clear')}
+              </Button>
+            )}
+            <Button
+              className={box.replaces === null ? 'col-span-2' : undefined}
+              onClick={() => text.remove(box.id)}
+            >
+              {t(box.replaces === null ? 'write.remove' : 'write.restore')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="m-0 text-[13px] text-pretty text-text-muted">{t('write.none')}</p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={text.undo} disabled={!text.canUndo || text.saving}>
+          {t('action.undo')}
+        </Button>
+        <Button onClick={text.redo} disabled={!text.canRedo || text.saving}>
+          {t('action.redo')}
+        </Button>
+      </div>
+      <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
+        {t('write.legal')}
+      </p>
+    </div>
+  )
+
   // Lo que dejó la tarea: se puede ver en su carpeta o tomar como lista nueva.
   const outputs = [...new Set(files.flatMap((file) => file.outputPath ?? []))]
   const revealFirst = firstOutput ? () => reveal(firstOutput) : undefined
@@ -428,18 +597,26 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           onContinue: savedPdf ? () => replace([savedPdf]) : undefined,
         }
       : null
-    : cancelled
-      ? {
-          text: t(firstOutput ? 'result.cancelledKept' : 'result.cancelled'),
-          onReveal: revealFirst,
-        }
-      : hasResults
+    : writing
+      ? textResult
         ? {
-            text: resultText(),
-            onReveal: revealFirst,
-            onContinue: outputs.length && !rest ? () => replace(outputs) : undefined,
+            text: textResult,
+            onReveal: savedText ? () => reveal(savedText) : undefined,
+            onContinue: savedText ? () => replace([savedText]) : undefined,
           }
         : null
+      : cancelled
+        ? {
+            text: t(firstOutput ? 'result.cancelledKept' : 'result.cancelled'),
+            onReveal: revealFirst,
+          }
+        : hasResults
+          ? {
+              text: resultText(),
+              onReveal: revealFirst,
+              onContinue: outputs.length && !rest ? () => replace(outputs) : undefined,
+            }
+          : null
 
   const kept = pages.kept.length
   const pageCount =
@@ -447,14 +624,18 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       ? t('pages.count', kept)
       : t('pages.countKept', { done: kept, total: pages.items.length })
   const picked = editing ? pages.selected.length : 0
-  const ready = editing ? pagesStatus().ready : goal !== null && canRun(goal, counts)
+  const ready = editing
+    ? pagesStatus().ready
+    : writing
+      ? writeStatus().ready
+      : goal !== null && canRun(goal, counts)
   // Las opciones recordadas ya son las de siempre: no hay nada que volver atrás.
   const canReset = !running && JSON.stringify(settings) !== JSON.stringify(defaultSettings)
   const firstJoined = shown.find((file) => touches('join', file.kind))
 
   const title = (
     <h1 className="m-0 shrink-0 text-[16px] leading-6 font-semibold text-text">
-      {t(editing ? 'files.title.pages' : 'files.title')}
+      {t(editing ? 'files.title.pages' : writing ? 'files.title.write' : 'files.title')}
     </h1>
   )
   // Con un nombre largo se corta el nombre, no la cuenta de páginas.
@@ -472,6 +653,19 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       <span className="truncate">{pagesFile.name}</span>
       <span aria-hidden>·</span>
       <span className="shrink-0">{pageCount}</span>
+    </>
+  ) : writing && pagesFile ? (
+    <>
+      {title}
+      <span className="truncate">{pagesFile.name}</span>
+      {text.total > 0 && (
+        <>
+          <span aria-hidden>·</span>
+          <span className="shrink-0">
+            {t('write.pageOf', { done: text.page + 1, total: text.total })}
+          </span>
+        </>
+      )}
     </>
   ) : (
     <>
@@ -517,9 +711,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       }
       case 'run':
-        if (!ready || running || pages.saving || (result && !rest)) return
+        if (!ready || running || pages.saving || text.saving || (result && !rest)) return
         event.preventDefault()
         if (editing) pages.save()
+        else if (writing) text.save()
         else run()
         break
       case 'selectAll':
@@ -529,16 +724,26 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         break
       case 'remove':
         if (picked) pages.removeSelected()
+        else if (writing && text.selected) text.remove(text.selected)
         break
       case 'undo':
         if (editing) pages.undo()
+        else if (writing) text.undo()
         else if (queue.canRestore) restore()
         break
       case 'redo':
         if (editing) pages.redo()
+        else if (writing) text.redo()
         break
       case 'unselect':
         if (picked) pages.unselect()
+        else if (writing) text.unselect()
+        break
+      case 'previous':
+      case 'next':
+        if (!writing) return
+        event.preventDefault()
+        text.goTo(text.page + (shortcut === 'next' ? 1 : -1))
         break
     }
   }
@@ -583,6 +788,33 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                   <Button variant="ghost" onClick={pages.unselect}>
                     {t('pages.unselect')}
                   </Button>
+                </span>
+              ) : writing ? (
+                <span className="flex shrink-0 items-center gap-1">
+                  <IconButton
+                    label={t('pages.previous')}
+                    onClick={() => text.goTo(text.page - 1)}
+                    disabled={text.page === 0}
+                  >
+                    <ChevronLeft />
+                  </IconButton>
+                  <IconButton
+                    label={t('pages.next')}
+                    onClick={() => text.goTo(text.page + 1)}
+                    disabled={text.page >= text.total - 1}
+                  >
+                    <ChevronRight />
+                  </IconButton>
+                  {backGoal && (
+                    <Button
+                      variant="ghost"
+                      icon={<ArrowLeft className="size-4" />}
+                      onClick={() => pickGoal(backGoal)}
+                      disabled={text.saving}
+                    >
+                      {t('pages.back')}
+                    </Button>
+                  )}
                 </span>
               ) : editing ? (
                 backGoal && (
@@ -669,13 +901,19 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
                 fallback: firstJoined ? `${stem(firstJoined.name)}-${t('name.join')}` : '',
                 onName: changeJoinName,
               }}
-              running={editing ? pages.saving : running}
+              running={editing ? pages.saving : writing ? text.saving : running}
               progress={progress}
-              pages={editing ? { ...pagesStatus(), step: pagesStep } : undefined}
+              pages={
+                editing
+                  ? { ...pagesStatus(), step: pagesStep }
+                  : writing
+                    ? { ...writeStatus(), step: writeStep }
+                    : undefined
+              }
               result={result}
               onGoal={pickGoal}
               onSettings={changeSettings}
-              onRun={editing ? pages.save : run}
+              onRun={editing ? pages.save : writing ? text.save : run}
               onCancel={queue.cancel}
             />
           ) : (
@@ -705,6 +943,29 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           <p className="m-0 flex h-full items-center justify-center px-8 text-center text-[14px] text-pretty text-text-soft">
             {t('pages.failed')}
           </p>
+        ) : writing && text.failed ? (
+          <p className="m-0 flex h-full items-center justify-center px-8 text-center text-[14px] text-pretty text-text-soft">
+            {t('pages.failed')}
+          </p>
+        ) : writing ? (
+          <TextCanvas
+            key={`${texted?.path}:${text.page}`}
+            text={text.text}
+            ratio={text.ratio}
+            points={text.points}
+            textFailed={text.textFailed}
+            image={text.image}
+            boxes={text.boxes.filter((one) => one.page === text.page)}
+            selected={text.selected}
+            newSize={writeStyle.size}
+            onSelect={text.setSelected}
+            onAdd={(x, y) => text.addAt(x, y, writeStyle)}
+            onReplace={text.replace}
+            onText={(id, value) => text.update(id, { text: value }, `text:${id}`)}
+            onMove={(id, x, y) => text.update(id, { x, y }, `move:${id}`)}
+            onRemove={text.remove}
+            onUnselect={text.unselect}
+          />
         ) : editing ? (
           <PageGrid
             items={pages.items}
@@ -726,8 +987,9 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               locked={running}
               active={(kind) => goal !== null && touches(goal, kind)}
               plan={(file) =>
-                // Lo que se haga con este PDF no lleva las páginas que todavía no se guardaron.
-                unsaved && file.path === edited?.path
+                // Lo que se haga con este PDF no lleva lo que todavía no se guardó.
+                (unsavedPages && file.path === edited?.path) ||
+                (unsavedText && file.path === texted?.path)
                   ? t('plan.unsaved')
                   : goal && (ready || !touches(goal, file.kind))
                     ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
@@ -746,11 +1008,13 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         )}
       </AppLayout>
       <DiscardDialog
-        name={pending && edited ? edited.name : null}
+        name={pending ? ((pending.goal === 'pages' ? edited : texted)?.name ?? '') : null}
         closes={pending?.closes}
+        kind={pending?.goal}
         onKeep={() => {
+          const back = pending?.goal
           setPending(null)
-          setPickedGoal('pages')
+          if (back) setPickedGoal(back)
         }}
         onDiscard={() => {
           const action = pending?.action

@@ -1,5 +1,15 @@
 export type Shortcut =
-  'add' | 'paste' | 'run' | 'selectAll' | 'remove' | 'undo' | 'redo' | 'unselect' | 'region'
+  | 'add'
+  | 'paste'
+  | 'run'
+  | 'selectAll'
+  | 'remove'
+  | 'undo'
+  | 'redo'
+  | 'unselect'
+  | 'region'
+  | 'previous'
+  | 'next'
 
 type Key = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -24,5 +34,7 @@ export const shortcutOf = (event: Key, typing: boolean): Shortcut | null => {
   if (typing) return null
   if (key === 'delete') return 'remove'
   if (key === 'escape') return 'unselect'
+  if (key === 'pageup') return 'previous'
+  if (key === 'pagedown') return 'next'
   return null
 }

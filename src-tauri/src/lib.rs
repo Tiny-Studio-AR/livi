@@ -7,6 +7,7 @@ mod launch;
 mod markdown;
 mod mcp;
 mod pdf;
+mod pdf_text;
 mod preview;
 mod store;
 mod winimage;
@@ -64,6 +65,8 @@ pub fn run() {
             jobs::join_files,
             jobs::images_to_pdfs,
             jobs::edit_pdf,
+            jobs::pdf_text,
+            jobs::write_pdf_text,
             jobs::to_markdown,
             jobs::cancel_job,
             preview::pdf_pages,

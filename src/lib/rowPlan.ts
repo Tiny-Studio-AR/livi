@@ -21,7 +21,7 @@ export const rowPlan = (
   settings: Settings,
   t: Translate,
 ): string | null => {
-  if (goal === 'pages') return null
+  if (goal === 'pages' || goal === 'write') return null
   if (!touches(goal, kind)) return goal === 'convert' ? null : t(`plan.skip.${goal}`)
   const own = formatOf(name)
   // En qué sale una imagen que conserva su formato: el suyo, o el que lo reemplaza.

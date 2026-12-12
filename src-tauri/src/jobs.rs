@@ -14,6 +14,7 @@ use crate::convert::{self, PdfLevel};
 use crate::images::{self, Format, ImageOptions};
 use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
+use crate::pdf_text::{self, PageText, TextEdit};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
 /// El nombre que llevan los archivos nuevos cuando la ventana no manda uno.
@@ -556,6 +557,57 @@ pub async fn edit_pdf(
         let dest = ready_dest(&dest)?;
         let suffix = suffix_of(&suffix);
         let saved = guarded(|| pages_one(&path, &pages, Some(total), &suffix, dest))?;
+        Ok(EditedPdf {
+            path: saved.path.to_string_lossy().into_owned(),
+            bytes: saved.bytes.unwrap_or_default(),
+        })
+    })
+    .await
+    .map_err(|_| JobError::Write)?
+}
+
+/// El texto de una página del PDF, en tramos, para cambiarlo.
+#[tauri::command]
+pub async fn pdf_text(path: String, index: usize) -> Result<PageText, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(|| {
+            let input = fs::read(&path).map_err(|_| JobError::Read)?;
+            pdf_text::page_text(&input, index)
+        })
+    })
+    .await
+    .map_err(|_| JobError::Read)?
+}
+
+/// Un PDF nuevo con los textos cambiados y agregados.
+pub(crate) fn text_one(
+    path: &str,
+    edits: &[TextEdit],
+    total: usize,
+    suffix: &str,
+    dest: Option<&Path>,
+) -> Result<Saved, JobError> {
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    let out = pdf_text::write_text(&input, edits, total)?;
+    let target = save_beside(&place(Path::new(path), dest), suffix, "pdf", &out)?;
+    Ok(Saved {
+        path: target,
+        bytes: Some(out.len() as u64),
+    })
+}
+
+#[tauri::command]
+pub async fn write_pdf_text(
+    path: String,
+    edits: Vec<TextEdit>,
+    total: usize,
+    suffix: String,
+    dest: Option<String>,
+) -> Result<EditedPdf, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = ready_dest(&dest)?;
+        let suffix = suffix_of(&suffix);
+        let saved = guarded(|| text_one(&path, &edits, total, &suffix, dest))?;
         Ok(EditedPdf {
             path: saved.path.to_string_lossy().into_owned(),
             bytes: saved.bytes.unwrap_or_default(),
