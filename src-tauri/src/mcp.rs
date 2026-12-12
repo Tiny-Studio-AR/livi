@@ -17,6 +17,7 @@ use crate::files::{self, FileKind};
 use crate::images::{Format, ImageOptions};
 use crate::jobs::{self, JobError, PdfOperation, Saved};
 use crate::pdf::{self, PageEdit};
+use crate::pdf_text::{self, Family, TextEdit};
 
 /// Las versiones del protocolo que se hablan, de la más nueva a la más vieja.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -39,6 +40,7 @@ struct Names {
     images: &'static str,
     split: &'static str,
     pages: &'static str,
+    write: &'static str,
 }
 
 const SPANISH: Names = Names {
@@ -48,6 +50,7 @@ const SPANISH: Names = Names {
     images: "imagenes",
     split: "separado",
     pages: "paginas",
+    write: "editado",
 };
 
 const ENGLISH: Names = Names {
@@ -57,6 +60,7 @@ const ENGLISH: Names = Names {
     images: "images",
     split: "split",
     pages: "pages",
+    write: "edited",
 };
 
 /// Como la ventana en "Automático": español si Windows está en español.
@@ -242,6 +246,53 @@ fn tools() -> Value {
                 "required": ["path", "pages"]
             },
             "annotations": writes
+        },
+        {
+            "name": "read_pdf_text",
+            "title": "Read PDF text",
+            "description": "Lists the text of one page of a PDF in spans, each with its index, its position in points from the top left of the page as seen (y is the baseline), its size and its font. Use the index with edit_pdf_text to rewrite a span. Rotated text and scanned pages have no spans.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of the PDF." },
+                    "page": { "type": "integer", "minimum": 1, "description": "Page number, from 1." }
+                },
+                "required": ["path", "page"]
+            },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false }
+        },
+        {
+            "name": "edit_pdf_text",
+            "title": "Edit PDF text",
+            "description": "Saves a new PDF with text rewritten or added. With `replaces`, the span with that index (from read_pdf_text) is removed from the file and the new text takes its place, with its size, font and color unless given. Without it, the text is added at x and y. An empty text with `replaces` only deletes the span. Fonts are Arial (sans), Times (serif) or Courier (mono). Only for documents the person is allowed to change.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute path of the PDF." },
+                    "edits": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "page": { "type": "integer", "minimum": 1, "description": "Page number, from 1." },
+                                "text": { "type": "string", "description": "The new text. A line break starts another line." },
+                                "replaces": { "type": "integer", "minimum": 0, "description": "Index of the span to rewrite, from read_pdf_text." },
+                                "x": { "type": "number", "description": "Points from the left edge. Needed without `replaces`." },
+                                "y": { "type": "number", "description": "Baseline, in points from the top edge. Needed without `replaces`." },
+                                "size": { "type": "number", "minimum": 4, "maximum": 96, "description": "Font size in points. Default 12, or the span's." },
+                                "font": { "type": "string", "enum": ["sans", "serif", "mono"] },
+                                "bold": { "type": "boolean" },
+                                "color": { "type": "string", "description": "Color as #rrggbb. Default black, or the span's." }
+                            },
+                            "required": ["page", "text"]
+                        }
+                    },
+                    "dest": dest
+                },
+                "required": ["path", "edits"]
+            },
+            "annotations": writes
         }
     ])
 }
@@ -266,6 +317,8 @@ fn call(params: &Value, names: &Names) -> Result<Value, Fault> {
         "resize_images" => resize_images,
         "join_into_pdf" => join_into_pdf,
         "edit_pdf_pages" => edit_pdf_pages,
+        "read_pdf_text" => read_pdf_text,
+        "edit_pdf_text" => edit_pdf_text,
         _ => return Err((INVALID_PARAMS, format!("Unknown tool: {name}"))),
     };
     Ok(match work(arguments, names) {
@@ -584,6 +637,146 @@ fn edit_pdf_pages(arguments: Value, names: &Names) -> Result<Value, String> {
     Ok(outcome(&path, saved.map(Some)))
 }
 
+#[derive(Deserialize)]
+struct PageOf {
+    path: String,
+    page: usize,
+}
+
+fn absolute(path: &str) -> Result<String, String> {
+    let path = native(path);
+    if Path::new(&path).is_absolute() {
+        Ok(path)
+    } else {
+        Err("`path` must be an absolute path.".to_owned())
+    }
+}
+
+fn read_pdf_text(arguments: Value, _: &Names) -> Result<Value, String> {
+    let asked: PageOf = read(arguments)?;
+    let path = absolute(&asked.path)?;
+    if asked.page == 0 {
+        return Err("Pages count from 1.".to_owned());
+    }
+    let found = jobs::guarded(|| {
+        let input = fs::read(&path).map_err(|_| JobError::Read)?;
+        pdf_text::page_text(&input, asked.page - 1)
+    })
+    .map_err(|error| explain(error).to_owned())?;
+    let spans: Vec<Value> = found
+        .spans
+        .iter()
+        .enumerate()
+        .map(|(index, span)| {
+            json!({
+                "index": index, "text": span.text, "x": span.x, "y": span.y,
+                "width": span.width, "size": span.size, "font": span.font, "bold": span.bold,
+            })
+        })
+        .collect();
+    Ok(json!({ "width": found.width, "height": found.height, "spans": spans }))
+}
+
+#[derive(Deserialize)]
+struct TextAsked {
+    page: u32,
+    text: String,
+    replaces: Option<u32>,
+    x: Option<f32>,
+    y: Option<f32>,
+    size: Option<f32>,
+    font: Option<Family>,
+    bold: Option<bool>,
+    color: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TextEdits {
+    path: String,
+    edits: Vec<TextAsked>,
+    dest: Option<String>,
+}
+
+/// "#1a4fa0" en RGB de 0 a 1.
+fn rgb(hex: &str) -> Option<[f32; 3]> {
+    let hex = hex.trim().trim_start_matches('#');
+    if hex.len() != 6 {
+        return None;
+    }
+    let part = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    Some([part(0)?, part(2)?, part(4)?].map(|value| f32::from(value) / 255.0))
+}
+
+fn edit_pdf_text(arguments: Value, names: &Names) -> Result<Value, String> {
+    let asked: TextEdits = read(arguments)?;
+    let dest = asked.dest.as_deref().map(native);
+    let dest = folder(&dest)?;
+    let path = absolute(&asked.path)?;
+    if asked.edits.is_empty() {
+        return Err("List at least one edit.".to_owned());
+    }
+    let input = fs::read(&path).map_err(|_| explain(JobError::Read).to_owned())?;
+    let total = pdf::page_count(&input).map_err(|error| explain(error).to_owned())?;
+    // Lo que no se dice de un tramo reescrito sale del tramo mismo.
+    let mut pages: HashMap<u32, pdf_text::PageText> = HashMap::new();
+    let mut edits = Vec::with_capacity(asked.edits.len());
+    for edit in asked.edits {
+        if edit.page == 0 || edit.page as usize > total {
+            return Err(format!("The PDF has {total} pages; pages count from 1."));
+        }
+        let page = edit.page - 1;
+        let color = match edit.color.as_deref() {
+            Some(hex) => Some(rgb(hex).ok_or("Colors go as #rrggbb.")?),
+            None => None,
+        };
+        let span = match edit.replaces {
+            Some(index) => {
+                let found = match pages.entry(page) {
+                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(entry) => entry.insert(
+                        jobs::guarded(|| pdf_text::page_text(&input, page as usize))
+                            .map_err(|error| explain(error).to_owned())?,
+                    ),
+                };
+                let span = found.spans.get(index as usize).ok_or(
+                    "There is no span with that index on that page. Use read_pdf_text first.",
+                )?;
+                Some((
+                    span.x,
+                    span.y,
+                    span.size,
+                    span.family,
+                    span.bold,
+                    span.color,
+                ))
+            }
+            None => None,
+        };
+        let (x, y) = match (edit.x, edit.y, span) {
+            (Some(x), Some(y), _) => (x, y),
+            (_, _, Some((x, y, ..))) => (x, y),
+            _ => return Err("A new text needs x and y.".to_owned()),
+        };
+        edits.push(TextEdit {
+            page,
+            x,
+            y,
+            size: edit
+                .size
+                .or(span.map(|s| s.2))
+                .unwrap_or(12.0)
+                .clamp(4.0, 96.0),
+            text: edit.text,
+            family: edit.font.or(span.map(|s| s.3)).unwrap_or(Family::Sans),
+            bold: edit.bold.or(span.map(|s| s.4)).unwrap_or(false),
+            color: color.or(span.map(|s| s.5)).unwrap_or([0.0; 3]),
+            replaces: edit.replaces,
+        });
+    }
+    let saved = jobs::guarded(|| jobs::text_one(&path, &edits, total, names.write, dest));
+    Ok(outcome(&path, saved.map(Some)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,6 +813,40 @@ mod tests {
     }
 
     #[test]
+    fn reads_and_rewrites_the_text_of_a_pdf() {
+        let root = std::env::temp_dir().join(format!("livi-mcp-text-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let input = root.join("hoja.pdf");
+        fs::write(&input, crate::pdf::tests::sample(1)).unwrap();
+        let path = input.to_string_lossy().into_owned();
+
+        let read = read_pdf_text(json!({ "path": path, "page": 1 }), &SPANISH).unwrap();
+        assert_eq!(read["spans"][0]["text"], "1");
+        let edit = json!({
+            "path": path,
+            "edits": [
+                { "page": 1, "text": "Uno", "replaces": 0 },
+                { "page": 1, "text": "Firma", "x": 72, "y": 200, "color": "#1a4fa0" },
+            ],
+        });
+        let saved = edit_pdf_text(edit, &SPANISH).unwrap();
+        let output = saved["saved"].as_str().unwrap();
+        assert!(output.ends_with("hoja-editado.pdf"), "{saved}");
+        let after = read_pdf_text(json!({ "path": output, "page": 1 }), &SPANISH).unwrap();
+        let texts: Vec<&str> = after["spans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|span| span["text"].as_str())
+            .collect();
+        assert_eq!(texts, ["Uno", "Firma"]);
+
+        let wrong = json!({ "path": path, "edits": [{ "page": 1, "text": "x" }] });
+        assert!(edit_pdf_text(wrong, &SPANISH).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn greets_lists_its_tools_and_ignores_notifications() {
         let replies = talk(&[
             request(1, "initialize", json!({ "protocolVersion": "2025-03-26" })),
@@ -631,7 +858,7 @@ mod tests {
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "livi");
         let tools = replies[1]["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 6);
+        assert_eq!(tools.len(), 8);
         assert!(
             tools
                 .iter()
