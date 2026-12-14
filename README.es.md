@@ -44,6 +44,8 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
 
 **PDF**
 
+- **Ver.** Doble clic en un PDF y Livi lo abre para leerlo: zoom, buscar,
+  copiar texto e imprimir. Desde Herramientas se pasa a editarlo o comprimirlo.
 - **Editar páginas.** Ver las páginas, arrastrarlas para ordenarlas, girar una
   o todas, sacar páginas sueltas y guardar un PDF nuevo.
 - **Editar texto.** Clic en una línea para reescribirla en el mismo lugar, o en

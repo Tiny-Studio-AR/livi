@@ -3,6 +3,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   ArrowUpRight,
   CircleAlert,
+  Eye,
   FileText,
   FolderOpen,
   GripVertical,
@@ -74,6 +75,8 @@ type FileRowProps = {
   order?: number | null
   drag?: RowDrag
   onReveal?: () => void
+  /** Abrir el PDF para leerlo; sin esto, la fila no lo ofrece. */
+  onView?: () => void
   /** Volver a intentar con este archivo, después de un error. */
   onRetry?: () => void
   onRemove: () => void
@@ -93,6 +96,7 @@ export const FileRow = ({
   order,
   drag,
   onReveal,
+  onView,
   onRetry,
   onRemove,
 }: FileRowProps) => {
@@ -199,7 +203,14 @@ export const FileRow = ({
         {/* Tan ancha como lo que muestra: el nombre se queda con el resto. */}
         <span className="max-w-52 shrink-0 text-right">{result}</span>
       </span>
-      <span className="flex w-16 shrink-0 justify-end">
+      <span className="flex w-24 shrink-0 justify-end">
+        {onView && (
+          <Tooltip content={t('reader.view')} side="left">
+            <IconButton label={t('reader.view')} onClick={onView}>
+              <Eye />
+            </IconButton>
+          </Tooltip>
+        )}
         {failure && onRetry && (
           <Tooltip content={t('files.retry')} side="left">
             <IconButton label={t('files.retry')} onClick={onRetry} disabled={locked}>

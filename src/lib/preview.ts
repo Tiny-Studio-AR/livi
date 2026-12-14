@@ -85,6 +85,11 @@ export type TextEdit = {
 export const pdfText = (path: string, index: number) =>
   invoke<PageText>('pdf_text', { path, index })
 
+/** El texto de varias páginas con una sola lectura del PDF. La que no existe viene en
+ * null. Si falla, rechaza con un código de JobError. */
+export const pdfTexts = (path: string, indexes: number[]) =>
+  invoke<(PageText | null)[]>('pdf_texts', { path, indexes })
+
 /** Si falla, rechaza con un código de JobError. */
 export const writePdfText = (
   path: string,

@@ -104,3 +104,40 @@ h3 {
     transition: none !important;
   }
 }
+
+/* Imprimir desde el visor: solo salen las páginas, una por hoja. */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  #root {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+  }
+
+  .print-sheet img {
+    display: block;
+    width: 100%;
+    height: 100vh;
+    object-fit: contain;
+  }
+
+  .print-sheet img:not(:last-child) {
+    break-after: page;
+  }
+}

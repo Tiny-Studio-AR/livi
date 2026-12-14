@@ -44,6 +44,8 @@ or in a folder you choose, with what was done in their name (`-compressed`,
 
 **PDF**
 
+- **View.** Double-click a PDF and Livi opens it to read: zoom, search, copy
+  text and print. From Tools, go on to edit or compress it.
 - **Edit pages.** See the pages, drag to reorder them, rotate one or all of
   them, remove single pages and save a new PDF.
 - **Edit text.** Click a line to rewrite it in place, or an empty spot to

@@ -31,6 +31,8 @@
     StrCpy $R9 "Comprimir con Livi"
 
   WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe" "FriendlyAppName" "${PRODUCTNAME}"
+  ; Los archivos que se abren con Livi llevan una hoja con la marca, no el ícono de la app.
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\DefaultIcon" "" "$INSTDIR\livi-file.ico"
   WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
 
   !insertmacro LIVI_COMPRESS ".pdf"

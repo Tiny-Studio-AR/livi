@@ -61,6 +61,15 @@ try {
         }
     }
 
+    # 3b. Los archivos que se abren con Livi llevan un documento con la marca, no el
+    # ícono de la app: así se distingue un PDF de la app misma.
+    npx tauri icon assets/brand/livi-file.svg -o "$temp-file" | Out-Null
+    Copy-Item (Join-Path "$temp-file" 'icon.ico') (Join-Path $icons 'livi-file.ico') -Force
+    Copy-Item (Join-Path "$temp-file" 'Square44x44Logo.png') (Join-Path $store 'FileLogo.png') -Force
+    foreach ($layer in Read-IcoLayers (Join-Path "$temp-file" 'icon.ico')) {
+        [IO.File]::WriteAllBytes((Join-Path $store "FileLogo.targetsize-$($layer.Width).png"), [byte[]]$layer.Data)
+    }
+
     # 4. Instalador (NSIS): barra lateral oscura y encabezado claro, como Captu.
     New-Item -ItemType Directory -Force $installer | Out-Null
     $symbol = [System.Drawing.Image]::FromFile((Join-Path $icons '128x128@2x.png'))

@@ -393,18 +393,47 @@ fn pages_of(document: &Document) -> Vec<ObjectId> {
 pub fn page_text(bytes: &[u8], index: usize) -> Result<PageText, JobError> {
     let document = pdf::load(bytes)?;
     let page = *pages_of(&document).get(index).ok_or(JobError::Decode)?;
-    let view = View::of(&document, page);
     let mut cache = FontCache::new();
-    let (found, turned) = spans_of(&document, page, view, &mut cache);
+    Ok(text_of(&document, page, &mut cache, signed(&document)))
+}
+
+/// Cuántas páginas se leen de una vez para el visor.
+pub const TEXT_BATCH: usize = 16;
+
+/// El texto de varias páginas con una sola lectura del PDF, para el visor. La que no
+/// existe va vacía.
+pub fn page_texts(bytes: &[u8], indexes: &[usize]) -> Result<Vec<Option<PageText>>, JobError> {
+    let document = pdf::load(bytes)?;
+    let pages = pages_of(&document);
+    let signed = signed(&document);
+    let mut cache = FontCache::new();
+    Ok(indexes
+        .iter()
+        .take(TEXT_BATCH)
+        .map(|index| {
+            let page = *pages.get(*index)?;
+            Some(text_of(&document, page, &mut cache, signed))
+        })
+        .collect())
+}
+
+fn text_of<'a>(
+    document: &'a Document,
+    page: ObjectId,
+    cache: &mut FontCache<'a>,
+    signed: bool,
+) -> PageText {
+    let view = View::of(document, page);
+    let (found, turned) = spans_of(document, page, view, cache);
     let spans = found.into_iter().map(|found| found.span).collect();
     let (width, height) = view.size();
-    Ok(PageText {
+    PageText {
         width,
         height,
         spans,
         turned,
-        signed: signed(&document),
-    })
+        signed,
+    }
 }
 
 /// Cada texto borrado pasa a ser un corrimiento del mismo ancho: lo que sigue en
@@ -994,6 +1023,15 @@ mod tests {
             .map(|span| format!("{}:{}", span.text, span.bold))
             .collect();
         assert_eq!(texts, ["Fecha::true", "12 de mayo:false"]);
+    }
+
+    #[test]
+    fn reads_several_pages_at_once_and_skips_the_missing_one() {
+        let bytes = one_page(text_at(72, 720, tj("Hola")), 0);
+        let pages = page_texts(&bytes, &[0, 5]).unwrap();
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].as_ref().unwrap().spans[0].text, "Hola");
+        assert!(pages[1].is_none());
     }
 
     #[test]
