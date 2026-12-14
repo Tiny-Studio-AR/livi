@@ -4,6 +4,21 @@ What changes in each version of Livi. The format follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 0.1.3 - 2026-12-14
+
+### PDF
+
+- View a PDF: double-click or Open with opens it to read, with all the pages one
+  under the other, zoom and go to a page.
+- Select and copy text from the page, search the whole PDF with every result
+  marked, and print with the Windows dialog.
+- From the viewer, Tools goes to Edit text, Edit pages, Compress or Change
+  format with the same PDF. In the list, the eye button opens a PDF to read it.
+
+### The app
+
+- Files opened with Livi show a document icon, not the app icon.
+
 ## 0.1.2 - 2026-12-12
 
 ### PDF

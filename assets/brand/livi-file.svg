@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Documento abierto con Livi</title>
+  <path d="M52 12H164L212 60V236A8 8 0 0 1 204 244H52A8 8 0 0 1 44 236V20A8 8 0 0 1 52 12Z" fill="#FFFFFF" stroke="#8C8C90" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M164 12V52A8 8 0 0 0 172 60H212" fill="#EDEDEA" stroke="#8C8C90" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M76 92H180M76 120H180M76 148H132" stroke="#B8B8BC" stroke-width="12" stroke-linecap="round"/>
+  <svg x="132" y="156" width="100" height="100" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="#0FA968"/>
+    <path d="M224 336L544 176L544 392L336 496L336 736L544 632L544 720L224 880ZM384 520L704 360L704 272L912 328L704 592L704 504L384 664Z" fill="#FFFFFF"/>
+  </svg>
+</svg>

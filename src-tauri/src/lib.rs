@@ -66,6 +66,7 @@ pub fn run() {
             jobs::images_to_pdfs,
             jobs::edit_pdf,
             jobs::pdf_text,
+            jobs::pdf_texts,
             jobs::write_pdf_text,
             jobs::to_markdown,
             jobs::cancel_job,

@@ -586,6 +586,22 @@ pub async fn pdf_text(path: String, index: usize) -> Result<PageText, JobError> 
     .map_err(|_| JobError::Read)?
 }
 
+/// El texto de varias páginas para leer el PDF: el archivo se lee una sola vez.
+#[tauri::command]
+pub async fn pdf_texts(
+    path: String,
+    indexes: Vec<usize>,
+) -> Result<Vec<Option<PageText>>, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(|| {
+            let input = fs::read(&path).map_err(|_| JobError::Read)?;
+            pdf_text::page_texts(&input, &indexes)
+        })
+    })
+    .await
+    .map_err(|_| JobError::Read)?
+}
+
 /// Un PDF nuevo con los textos cambiados y agregados.
 pub(crate) fn text_one(
     path: &str,

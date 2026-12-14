@@ -54,6 +54,7 @@ import {
   Welcome,
 } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
+import { ReaderView } from './ReaderView'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
 import { DEFAULT_SIZE, sizeRange, usePdfText, type BoxStyle } from './usePdfText'
@@ -139,6 +140,8 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // El PDF elegido en cada modo: Editar páginas y Editar texto no se pisan.
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
   const [pickedText, setPickedText] = useState<string | null>(null)
+  /** El PDF abierto para leer: ocupa toda la ventana. */
+  const [viewing, setViewing] = useState<string | null>(null)
   // El PDF cuyas páginas se abrieron: sigue cargado al pasar por otro objetivo.
   const [openedPdf, setOpenedPdf] = useState<string | null>(null)
   // El PDF cuyo texto se empezó a cambiar: sigue abierto al pasar por otro objetivo.
@@ -206,7 +209,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
       if (payload.type === 'drop') {
         setOver(false)
         if (busy.current) setRefused(true)
-        else take(payload.paths)
+        else {
+          // Lo que se suelta va a la lista: el visor se cierra para verlo.
+          setViewing(null)
+          take(payload.paths)
+        }
       }
     })
     return () => {
@@ -225,6 +232,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const receive = useCallback(
     async (launch: Launch) => {
       await take(launch.files)
+      // Un PDF solo, con doble clic o Abrir con: se abre para leerlo.
+      if (!launch.compress && launch.files.length === 1 && /\.pdf$/i.test(launch.files[0])) {
+        setViewing(launch.files[0])
+        return
+      }
       if (!launch.compress || !launch.files.length) return
       arrived.current.push(...launch.files)
       setArrivals((count) => count + 1)
@@ -1101,12 +1113,36 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     </>
   )
 
+  // Del visor a una herramienta, con ese PDF. Si había otro con cambios sin guardar,
+  // se pregunta antes de dejarlo.
+  const openTool = (next: Goal) => {
+    const path = viewing
+    setViewing(null)
+    if (!path) return
+    if (next === 'write') {
+      const action = () => {
+        setPickedText(path)
+        setPickedGoal('write')
+      }
+      if (texted?.path === path) action()
+      else guard(action, undefined, 'write')
+    } else if (next === 'pages') {
+      const action = () => {
+        setPickedPdf(path)
+        setPickedGoal('pages')
+      }
+      if (edited?.path === path) action()
+      else guard(action, undefined, 'pages')
+    } else pickGoal(next)
+  }
+
   // Los atajos leen lo último de la pantalla sin volver a registrarse en cada cambio.
   const onKey = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null
     const typing = Boolean(target?.closest('input, textarea, [contenteditable="true"]'))
     const shortcut = shortcutOf(event, typing)
-    if (!shortcut || welcome !== false) return
+    // El visor tiene sus propios atajos.
+    if (!shortcut || welcome !== false || viewing) return
     if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
     switch (shortcut) {
       case 'add':
@@ -1160,6 +1196,10 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         else if (picked) pages.unselect()
         else if (writing) text.unselect()
         break
+      case 'print':
+        // Imprimir es del visor: acá no se imprime la ventana.
+        event.preventDefault()
+        break
       case 'find':
         if (!writing) return
         event.preventDefault()
@@ -1193,6 +1233,17 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   if (welcome === null) return <div className="h-full bg-canvas" />
   if (welcome) return <Welcome prefs={prefs} onPrefs={onPrefs} onDone={leaveWelcome} />
+  if (viewing) {
+    return (
+      <ReaderView
+        key={viewing}
+        path={viewing}
+        name={files.find((file) => file.path === viewing)?.name ?? baseName(viewing)}
+        onBack={() => setViewing(null)}
+        onTool={openTool}
+      />
+    )
+  }
 
   return (
     <>
@@ -1463,6 +1514,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               numbered={goal === 'join'}
               onMove={queue.move}
               onReveal={reveal}
+              onView={setViewing}
               onRetry={goal && goal !== 'join' ? retry : undefined}
               onRemove={remove}
             />

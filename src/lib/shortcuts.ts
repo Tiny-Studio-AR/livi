@@ -14,6 +14,7 @@ export type Shortcut =
   | 'zoomOut'
   | 'zoomFit'
   | 'find'
+  | 'print'
 
 type Key = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -31,6 +32,7 @@ export const shortcutOf = (event: Key, typing: boolean): Shortcut | null => {
     if (key === '-') return 'zoomOut'
     if (key === '0') return 'zoomFit'
     if (key === 'f') return 'find'
+    if (key === 'p') return 'print'
     if (key === 'enter') return 'run'
     if (typing) return null
     if (key === 'v') return 'paste'
