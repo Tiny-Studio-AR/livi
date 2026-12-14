@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pdfPages, pdfTexts, pdfThumbnails, type PageSize, type PageText } from '@/lib/preview'
+import {
+  pdfOcr,
+  pdfPages,
+  pdfTexts,
+  pdfThumbnails,
+  type PageSize,
+  type PageText,
+} from '@/lib/preview'
 import { findSpans, type Hit } from '@/lib/search'
 
 /** Una página dibujada: su URL local y el ancho al que se dibujó. */
@@ -35,6 +42,10 @@ export const usePdfReader = (path: string) => {
   const drawing = useRef(new Map<number, number>())
   const reading = useRef(new Set<number>())
   const current = useRef(path)
+  // Las páginas escaneadas se leen con el lector de Windows, de a una: cada página una
+  // sola vez, y la siguiente espera a la anterior.
+  const scans = useRef(new Map<number, Promise<PageText | null>>())
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
 
   useEffect(() => {
     current.current = path
@@ -51,12 +62,27 @@ export const usePdfReader = (path: string) => {
       Object.values(drawnNow.current).forEach((page) => URL.revokeObjectURL(page.url))
       drawing.current.clear()
       reading.current.clear()
+      scans.current.clear()
+      queue.current = Promise.resolve()
       setSizes(null)
       setFailed(false)
       setDrawn({})
       setTexts({})
     }
   }, [path])
+
+  const empty = (page: PageText | null | undefined) => !page?.spans.length
+
+  /** El texto de una página sin texto propio, leído de su dibujo. */
+  const readScan = (index: number) => {
+    let found = scans.current.get(index)
+    if (!found) {
+      found = queue.current.then(() => pdfOcr(path, index).catch(() => null))
+      queue.current = found
+      scans.current.set(index, found)
+    }
+    return found
+  }
 
   const keepText = (indexes: number[], found: (PageText | null)[]) =>
     setTexts((known) => ({
@@ -111,7 +137,14 @@ export const usePdfReader = (path: string) => {
         pdfTexts(path, batch)
           .catch(() => batch.map(() => null))
           .then((found) => {
-            if (current.current === path) keepText(batch, found)
+            if (current.current !== path) return
+            keepText(batch, found)
+            batch.forEach((index, at) => {
+              if (!empty(found[at])) return
+              readScan(index).then((scan) => {
+                if (current.current === path && !empty(scan)) keepText([index], [scan])
+              })
+            })
           })
           .finally(() => batch.forEach((index) => reading.current.delete(index)))
       }
@@ -151,8 +184,22 @@ export const usePdfReader = (path: string) => {
         const found = await pdfTexts(path, batch).catch(() => batch.map(() => null))
         batch.forEach((index, at) => (known[index] = found[at] ?? null))
       }
-      if (missing.length && current.current === path) {
-        setTexts((all) => ({ ...known, ...all }))
+      // Las páginas escaneadas también se buscan: se leen las que falten.
+      for (const index of range(total)) {
+        if (!empty(known[index]) || stale()) continue
+        onRead(index + 1)
+        const scan = await readScan(index)
+        if (!empty(scan)) known[index] = scan
+      }
+      if (current.current === path) {
+        // Lo leído ahora no pisa lo que ya tenía texto, y viceversa.
+        setTexts((all) => {
+          const next = { ...known }
+          for (const [key, page] of Object.entries(all)) {
+            if (!empty(page) || !(Number(key) in next)) next[Number(key)] = page
+          }
+          return next
+        })
       }
       if (stale()) return null
       const pages = range(total).map((index) => known[index] ?? null)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from 'radix-ui'
-import { ChevronLeft, ChevronRight, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCwSquare, Trash2, Undo2, X } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import type { PageItem } from '@/lib/preview'
 import { IconButton, Tooltip } from '@/ui/atoms'
@@ -91,7 +91,7 @@ export const PagePreview = ({
                   {!item.removed && (
                     <Tooltip content={t('pages.turn')} side="bottom">
                       <IconButton label={t('pages.turn')} onClick={onTurn}>
-                        <RotateCw />
+                        <RotateCwSquare />
                       </IconButton>
                     </Tooltip>
                   )}

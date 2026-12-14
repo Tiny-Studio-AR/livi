@@ -56,6 +56,8 @@ export type Span = {
   color: Rgb
   /** El nombre de la letra original. */
   font: string
+  /** La fuente disfraza sus letras y no se pudo leer lo que se ve: el texto no es el real. */
+  scrambled: boolean
 }
 
 export type PageText = {
@@ -89,6 +91,10 @@ export const pdfText = (path: string, index: number) =>
  * null. Si falla, rechaza con un código de JobError. */
 export const pdfTexts = (path: string, indexes: number[]) =>
   invoke<(PageText | null)[]>('pdf_texts', { path, indexes })
+
+/** El texto de una página escaneada, leído con el lector de Windows. Si falla,
+ * rechaza con un código de JobError. */
+export const pdfOcr = (path: string, index: number) => invoke<PageText>('pdf_ocr', { path, index })
 
 /** Si falla, rechaza con un código de JobError. */
 export const writePdfText = (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
-import { Check, Maximize2, RotateCw, Trash2, Undo2 } from 'lucide-react'
+import { Check, Maximize2, RotateCwSquare, Trash2, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import { IconButton, Tooltip } from '@/ui/atoms'
@@ -129,7 +129,7 @@ export const PageTile = ({
           {!removed && (
             <Tooltip content={t('pages.turn')}>
               <IconButton label={t('pages.turn')} onClick={onTurn}>
-                <RotateCw />
+                <RotateCwSquare />
               </IconButton>
             </Tooltip>
           )}

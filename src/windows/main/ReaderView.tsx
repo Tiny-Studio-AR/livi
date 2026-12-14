@@ -20,7 +20,7 @@ import { ReaderLayout } from '@/ui/templates/ReaderLayout'
 import { usePdfReader, type Found } from './usePdfReader'
 
 /** Lo que se puede hacer con un PDF solo, en el orden de la lista de objetivos. */
-const tools: Goal[] = ['write', 'pages', 'shrink', 'convert']
+const tools: Goal[] = ['write', 'pages', 'shrink', 'convert', 'unmark']
 
 /** Más resultados que esto no se cuentan uno por uno. */
 const MANY = 500

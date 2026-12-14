@@ -5,7 +5,16 @@ import type { FileInfo } from '@/lib/ipc'
 export type JobStatus = 'waiting' | 'working' | 'done' | 'unchanged' | 'error'
 
 export type JobError =
-  'read' | 'unsupported' | 'decode' | 'encode' | 'write' | 'folder' | 'codec' | 'locked' | 'notext'
+  | 'read'
+  | 'unsupported'
+  | 'decode'
+  | 'encode'
+  | 'write'
+  | 'folder'
+  | 'codec'
+  | 'locked'
+  | 'notext'
+  | 'nomark'
 
 export type JobProgress = {
   jobId: number
@@ -40,6 +49,7 @@ export type PdfOperation =
   | { kind: 'split' }
   | { kind: 'compress'; level: PdfLevel }
   | { kind: 'images'; format: 'jpg' | 'png' }
+  | { kind: 'unmark' }
 
 /** Arranca una tarea sobre `paths`; el avance llega por `onJobProgress`. */
 export type JobStart = (jobId: number, paths: string[]) => Promise<void>

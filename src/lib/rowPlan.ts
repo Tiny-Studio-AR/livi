@@ -59,6 +59,8 @@ export const rowPlan = (
       return settings.pdfTo === 'split'
         ? t('plan.convert.split')
         : t('plan.convert.pages', formatLabel(settings.pdfTo))
+    case 'unmark':
+      return t('plan.unmark')
     case 'resize': {
       const n = sideOf(settings)
       return own ? t('plan.resize', n) : t('plan.resize.as', { n, format: formatLabel(kept) })

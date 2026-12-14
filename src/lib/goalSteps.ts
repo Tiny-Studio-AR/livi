@@ -60,6 +60,8 @@ export const stepsFor = (
         [['text'], toMarkdown(name, dest)],
       ]
     }
+    case 'unmark':
+      return [[['pdf'], processPdfs({ kind: 'unmark' }, t('name.unmark'), dest)]]
     case 'resize': {
       const side = sideOf(settings)
       const options = { format: null, quality: 90, maxSide: side }

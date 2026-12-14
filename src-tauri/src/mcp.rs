@@ -345,6 +345,7 @@ fn explain(error: JobError) -> &'static str {
         }
         JobError::Locked => "The PDF has a password. It needs a copy without one.",
         JobError::NoText => "The PDF has no text: it looks scanned.",
+        JobError::NoMark => "The PDF has no watermark that can be removed.",
         JobError::Cancelled => "Cancelled.",
     }
 }

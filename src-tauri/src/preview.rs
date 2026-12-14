@@ -7,6 +7,9 @@ use crate::jobs::JobError;
 
 /// Resolución de PDF a imágenes: nítida en pantalla y para imprimir en casa.
 const EXPORT_DPI: f32 = 150.0;
+/// Resolución para leer el texto de una página escaneada.
+#[cfg(windows)]
+const READ_DPI: f32 = 220.0;
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +88,20 @@ mod platform {
         }
     }
 
+    /// La página dibujada para leerle el texto: nítida, sin pasar el tope del lector.
+    /// También devuelve sus medidas, en píxeles de 96 por pulgada.
+    pub fn for_reading(
+        path: &str,
+        index: u32,
+        largest: u32,
+    ) -> windows::core::Result<(Vec<u8>, f32, f32)> {
+        let document = open(path)?;
+        let size = document.GetPage(index)?.Size()?;
+        let scale = (largest as f32 / size.Width.max(size.Height)).min(super::READ_DPI / 96.0);
+        let width = (size.Width * scale).round().max(16.0) as u32;
+        Ok((render(&document, index, width)?, size.Width, size.Height))
+    }
+
     fn render(document: &PdfDocument, index: u32, width: u32) -> windows::core::Result<Vec<u8>> {
         let page = document.GetPage(index)?;
         let options = PdfPageRenderOptions::new()?;
@@ -103,6 +120,30 @@ mod platform {
 
 /// PDF a imágenes. Cada página se entrega apenas está lista, para no tenerlas todas
 /// en memoria. Llama a Windows: correr fuera del hilo de la ventana.
+/// Cuántas páginas tiene el PDF, para el lector de Windows.
+pub(crate) fn page_count(path: &str) -> Result<u32, JobError> {
+    #[cfg(windows)]
+    return platform::Pages::open(path)
+        .and_then(|pages| pages.count())
+        .map_err(|_| JobError::Decode);
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err(JobError::Unsupported)
+    }
+}
+
+/// Una página como PNG para leerle el texto, con su ancho y alto en píxeles de 96 por
+/// pulgada.
+#[cfg(windows)]
+pub(crate) fn for_reading(
+    path: &str,
+    index: u32,
+    largest: u32,
+) -> Result<(Vec<u8>, f32, f32), JobError> {
+    platform::for_reading(path, index, largest).map_err(|_| JobError::Decode)
+}
+
 pub fn render_each(
     path: &str,
     format: Format,

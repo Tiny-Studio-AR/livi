@@ -51,6 +51,8 @@ pub enum JobError {
     Locked,
     /// PDF sin texto que leer, por ejemplo escaneado.
     NoText,
+    /// PDF sin marca de agua que se pueda quitar.
+    NoMark,
     /// Se canceló a mitad de un archivo. No llega a la ventana: ese archivo vuelve a quedar sin resultado.
     #[serde(skip)]
     Cancelled,
@@ -322,6 +324,8 @@ pub enum PdfOperation {
     Images {
         format: Format,
     },
+    /// Sin las marcas de agua que el PDF guarda como tales.
+    Unmark,
 }
 
 /// Escribe archivos numerados en una carpeta nueva al lado del original, de a uno:
@@ -412,6 +416,15 @@ pub(crate) fn pdf_one(
             Ok(Some(Saved {
                 path: target,
                 bytes: Some(out.len() as u64),
+            }))
+        }
+        PdfOperation::Unmark => {
+            let out = crate::watermark::remove(&input)?;
+            let target = save_beside(beside, suffix, "pdf", &out)?;
+            // Quitar la marca no es para que pese menos: no se muestra la diferencia.
+            Ok(Some(Saved {
+                path: target,
+                bytes: None,
             }))
         }
         PdfOperation::Images { format } => {
@@ -579,7 +592,9 @@ pub async fn pdf_text(path: String, index: usize) -> Result<PageText, JobError> 
     tauri::async_runtime::spawn_blocking(move || {
         guarded(|| {
             let input = fs::read(&path).map_err(|_| JobError::Read)?;
-            pdf_text::page_text(&input, index)
+            let mut page = pdf_text::page_text(&input, index)?;
+            crate::ocr::read_scrambled(&windows_path(&path), index as u32, &mut page);
+            Ok(page)
         })
     })
     .await
@@ -595,11 +610,32 @@ pub async fn pdf_texts(
     tauri::async_runtime::spawn_blocking(move || {
         guarded(|| {
             let input = fs::read(&path).map_err(|_| JobError::Read)?;
-            pdf_text::page_texts(&input, &indexes)
+            let mut pages = pdf_text::page_texts(&input, &indexes)?;
+            for (page, index) in pages.iter_mut().zip(&indexes) {
+                if let Some(page) = page {
+                    crate::ocr::read_scrambled(&windows_path(&path), *index as u32, page);
+                }
+            }
+            Ok(pages)
         })
     })
     .await
     .map_err(|_| JobError::Read)?
+}
+
+/// El texto de una página escaneada, leído con el lector de Windows.
+#[tauri::command]
+pub async fn pdf_ocr(path: String, index: u32) -> Result<PageText, JobError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(|| crate::ocr::page_text(&windows_path(&path), index))
+    })
+    .await
+    .map_err(|_| JobError::Read)?
+}
+
+/// Windows.Data.Pdf no abre una ruta con `/`.
+fn windows_path(path: &str) -> String {
+    path.replace('/', "\\")
 }
 
 /// Un PDF nuevo con los textos cambiados y agregados.
@@ -655,7 +691,15 @@ pub(crate) fn markdown_one(
     }
     let input = fs::read(path).map_err(|_| JobError::Read)?;
     let out = if extension == "pdf" {
-        markdown::pdf_to_markdown(&input)?
+        // Un PDF que es solo imagen se lee con el lector de Windows.
+        // Y uno con letras disfrazadas también: lo que dice el archivo no es lo que se ve.
+        match markdown::pdf_to_markdown(&input) {
+            Err(JobError::NoText) => crate::ocr::markdown(&windows_path(path))?,
+            Ok(text) if pdf_text::has_scrambled(&input) => {
+                crate::ocr::markdown(&windows_path(path)).unwrap_or(text)
+            }
+            other => other?,
+        }
     } else {
         markdown::text_to_markdown(&markdown::decode_text(&input))
     };

@@ -41,6 +41,9 @@ pub struct Span {
     pub color: [f32; 3],
     /// El nombre de la letra original, para decir cuál se reemplaza.
     pub font: String,
+    /// La fuente disfraza sus letras y no se pudo leer lo que se ve: el texto no es
+    /// el real.
+    pub scrambled: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -329,6 +332,7 @@ fn spans_of<'a>(
                     bold,
                     color: lead.color,
                     font: font_label(&lead.font),
+                    scrambled: part.iter().any(|piece| piece.scrambled),
                 },
                 cuts: part
                     .iter()
@@ -395,6 +399,21 @@ pub fn page_text(bytes: &[u8], index: usize) -> Result<PageText, JobError> {
     let page = *pages_of(&document).get(index).ok_or(JobError::Decode)?;
     let mut cache = FontCache::new();
     Ok(text_of(&document, page, &mut cache, signed(&document)))
+}
+
+/// Si alguna página tiene texto con letras disfrazadas: lo que dice el archivo no es
+/// lo que se ve.
+pub fn has_scrambled(bytes: &[u8]) -> bool {
+    let Ok(document) = pdf::load(bytes) else {
+        return false;
+    };
+    let mut cache = FontCache::new();
+    pages_of(&document).into_iter().any(|page| {
+        text_of(&document, page, &mut cache, false)
+            .spans
+            .iter()
+            .any(|span| span.scrambled)
+    })
 }
 
 /// Cuántas páginas se leen de una vez para el visor.

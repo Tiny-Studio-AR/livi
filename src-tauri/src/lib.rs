@@ -6,10 +6,12 @@ mod jobs;
 mod launch;
 mod markdown;
 mod mcp;
+mod ocr;
 mod pdf;
 mod pdf_text;
 mod preview;
 mod store;
+mod watermark;
 mod winimage;
 
 use tauri::Manager;
@@ -67,6 +69,7 @@ pub fn run() {
             jobs::edit_pdf,
             jobs::pdf_text,
             jobs::pdf_texts,
+            jobs::pdf_ocr,
             jobs::write_pdf_text,
             jobs::to_markdown,
             jobs::cancel_job,
