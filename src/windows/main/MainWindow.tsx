@@ -287,11 +287,13 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   const count = (kind: FileKind) => shown.filter((file) => file.kind === kind).length
   const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
+  // Lo que salió de una tarea y después se abrió no cuenta como pendiente.
+  const madeHere = new Set(files.flatMap((file) => file.outputPath ?? []))
   // Lo que el objetivo toca y quedó sin hacer: llegó después de un resultado o la tarea
   // se canceló antes. Se hace solo eso, sin repetir lo que ya está guardado.
   const waiting =
     goal && !editing && !writing && goal !== 'join'
-      ? shown.filter((file) => touches(goal, file.kind) && !file.status)
+      ? shown.filter((file) => touches(goal, file.kind) && !file.status && !madeHere.has(file.path))
       : []
   const rest = !running && waiting.length > 0 && files.some((file) => file.status)
   const left = (kind: FileKind) => waiting.filter((file) => file.kind === kind).length
@@ -392,6 +394,12 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     switch (ran) {
       case 'join':
         return t('result.merged', baseName(firstOutput ?? ''))
+      case 'unmark':
+        if (!firstOutput) return t('error.nomark')
+        if (files.filter((file) => file.outputPath).length === 1) {
+          return t('result.savedAs', baseName(firstOutput))
+        }
+        return folder ? t('result.convertedIn', folder) : t('result.converted')
       case 'convert':
         if (!firstOutput) return t('result.none.markdown')
         return folder ? t('result.convertedIn', folder) : t('result.converted')
@@ -695,10 +703,19 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           onValueChange={(path) => guard(() => setPickedText(path), undefined, 'write')}
         />
       )}
-      {!prefs.legalSeen && (
+      {!prefs.guideSeen && (
         <div role="note" className={cn(note, 'flex flex-col gap-2')}>
-          <p className="m-0">{t('write.legal')}</p>
-          <Button className="self-start" onClick={() => onPrefs({ legalSeen: true })}>
+          <p className="m-0 font-semibold">{t('write.guide.title')}</p>
+          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5">
+            <li>{t('write.guide.change')}</li>
+            <li>{t('write.guide.add')}</li>
+            <li>{t('write.guide.undo')}</li>
+          </ol>
+          <p className="m-0 text-text-soft">{t('write.legal')}</p>
+          <Button
+            className="self-start"
+            onClick={() => onPrefs({ legalSeen: true, guideSeen: true })}
+          >
             {t('write.legal.ok')}
           </Button>
         </div>
@@ -708,13 +725,16 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           {t('write.signed')}
         </p>
       )}
-      <p className="m-0 text-[13px] text-pretty text-text-soft">
-        {seeingOriginal
-          ? t('write.original.panel')
-          : text.textFailed || text.text?.spans.length === 0
-            ? t('write.noText')
-            : t('describe.write')}
-      </p>
+      {/* Con la guía a la vista, la ayuda de siempre la repetiría. */}
+      {(seeingOriginal || prefs.guideSeen || text.textFailed || text.text?.spans.length === 0) && (
+        <p className="m-0 text-[13px] text-pretty text-text-soft">
+          {seeingOriginal
+            ? t('write.original.panel')
+            : text.textFailed || text.text?.spans.length === 0
+              ? t('write.noText')
+              : t('describe.write')}
+        </p>
+      )}
       {(text.text?.turned ?? 0) > 0 && (
         <p role="note" className="m-0 text-[13px] text-pretty text-text-soft">
           {t('write.turned')}
@@ -939,7 +959,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
           )}
         </section>
       </fieldset>
-      {prefs.legalSeen && (
+      {prefs.guideSeen && (
         <p className="m-0 border-t border-line pt-3 text-[13px] text-pretty text-text-muted">
           {t('write.legal.short')}
         </p>
@@ -1503,13 +1523,16 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               locked={running}
               active={(kind) => goal !== null && touches(goal, kind)}
               plan={(file) =>
-                // Lo que se haga con este PDF no lleva lo que todavía no se guardó.
-                (unsavedPages && file.path === edited?.path) ||
-                (unsavedText && file.path === texted?.path)
-                  ? t('plan.unsaved')
-                  : goal && (ready || !touches(goal, file.kind))
-                    ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
-                    : undefined
+                // Lo que salió de una tarea no se vuelve a hacer: no lleva plan.
+                madeHere.has(file.path)
+                  ? undefined
+                  : // Lo que se haga con este PDF no lleva lo que todavía no se guardó.
+                    (unsavedPages && file.path === edited?.path) ||
+                      (unsavedText && file.path === texted?.path)
+                    ? t('plan.unsaved')
+                    : goal && (ready || !touches(goal, file.kind))
+                      ? (rowPlan(goal, file.kind, file.name, settings, t) ?? undefined)
+                      : undefined
               }
               numbered={goal === 'join'}
               onMove={queue.move}

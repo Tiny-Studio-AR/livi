@@ -14,6 +14,7 @@ const span = (text: string): Span => ({
   bold: false,
   color: [0, 0, 0],
   font: 'Arial',
+  scrambled: false,
 })
 const page = (...texts: string[]): PageText => ({
   width: 612,

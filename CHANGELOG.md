@@ -4,6 +4,22 @@ What changes in each version of Livi. The format follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 0.1.4 - 2026-12-14
+
+### PDF
+
+- Scanned PDFs: the text of pages that are only an image is read with the text
+  recognition built into Windows, without the internet. The viewer can search
+  and copy it, and Change format turns a scan into Markdown.
+- Invoices and statements whose fonts disguise their letters no longer show
+  strange characters: Edit text, search, copy and Markdown read what is shown.
+- Remove watermark: takes off the marks the PDF stores as a watermark.
+
+### The app
+
+- Edit text opens with a short guide the first time.
+- The rotate buttons in Edit pages have a clearer icon.
+
 ## 0.1.3 - 2026-12-14
 
 ### PDF

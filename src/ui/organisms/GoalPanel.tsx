@@ -352,6 +352,13 @@ export const GoalPanel = ({
             </Reveal>
           </Group>
         )
+      case 'unmark':
+        return (
+          <div className="flex flex-col gap-2 px-2.5 text-[13px] text-pretty text-text-soft">
+            <p className="m-0">{t('unmark.how')}</p>
+            <p className="m-0">{t('write.legal.short')}</p>
+          </div>
+        )
       case 'pages':
       case 'write':
         return pages?.step ?? null

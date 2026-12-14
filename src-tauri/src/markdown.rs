@@ -67,6 +67,8 @@ pub(crate) struct Piece {
     pub(crate) color: [f32; 3],
     /// Texto que no se ve (el que dejan los programas de OCR sobre un escaneo).
     pub(crate) invisible: bool,
+    /// La fuente disfraza sus letras: lo leído no es lo que se ve.
+    pub(crate) scrambled: bool,
 }
 
 /// Una línea de la página, de arriba hacia abajo.
@@ -100,6 +102,7 @@ pub(crate) struct Font<'a> {
     wide: bool,
     widths: HashMap<u32, f32>,
     fallback: f32,
+    scrambled: bool,
 }
 
 impl Font<'_> {
@@ -239,7 +242,53 @@ fn font_of<'a>(document: &'a Document, font: &'a lopdf::Dictionary) -> Font<'a> 
         wide,
         widths,
         fallback,
+        scrambled: scrambled(document, font),
     }
+}
+
+const DIGITS: [&str; 10] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+];
+
+/// Algunas fuentes (facturas, resúmenes de bancos y servicios) cambian a propósito qué
+/// letra es cada código y no traen la tabla para traducirlo: el "0" se llama "ª". Lo
+/// que se lee del archivo no es lo que se ve.
+fn scrambled(document: &Document, font: &lopdf::Dictionary) -> bool {
+    if font.has(b"ToUnicode") {
+        return false;
+    }
+    let Some(differences) = font
+        .get(b"Encoding")
+        .map(|o| resolve(document, o))
+        .and_then(Object::as_dict)
+        .ok()
+        .and_then(|encoding| encoding.get(b"Differences").ok())
+        .map(|o| resolve(document, o))
+        .and_then(|o| o.as_array().ok())
+    else {
+        return false;
+    };
+    let mut code = 0u32;
+    let mut renamed = 0;
+    for item in differences {
+        match resolve(document, item) {
+            Object::Integer(next) => code = *next as u32,
+            Object::Name(name) => {
+                if let Some(letter) = char::from_u32(code).filter(char::is_ascii_alphanumeric) {
+                    let plain = match letter.to_digit(10) {
+                        Some(digit) => DIGITS[digit as usize].as_bytes() == name.as_slice(),
+                        None => letter.to_string().as_bytes() == name.as_slice(),
+                    };
+                    if !plain {
+                        renamed += 1;
+                    }
+                }
+                code += 1;
+            }
+            _ => {}
+        }
+    }
+    renamed >= 8
 }
 
 /// Fuentes ya leídas, por su diccionario: las comparten muchas páginas.
@@ -357,6 +406,7 @@ pub(crate) fn page_pieces<'a>(
             font: font.name.clone(),
             color: state.color,
             invisible: state.render == 3 || state.render == 7,
+            scrambled: font.scrambled,
         });
     };
 

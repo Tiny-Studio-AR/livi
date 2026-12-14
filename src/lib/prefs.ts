@@ -12,6 +12,8 @@ export type Prefs = {
   onboarded: boolean
   /** Ya leyó el aviso de Editar texto. */
   legalSeen: boolean
+  /** Ya vio la guía de Editar texto, que lleva el aviso. */
+  guideSeen: boolean
 }
 
 export const defaultPrefs: Prefs = {
@@ -20,6 +22,7 @@ export const defaultPrefs: Prefs = {
   dest: null,
   onboarded: false,
   legalSeen: false,
+  guideSeen: false,
 }
 
 const languages: Language[] = ['auto', 'es', 'en']
@@ -37,5 +40,6 @@ export const restorePrefs = (saved: unknown): Prefs => {
     dest: typeof raw.dest === 'string' && raw.dest.trim() ? raw.dest : null,
     onboarded: raw.onboarded === true,
     legalSeen: raw.legalSeen === true,
+    guideSeen: raw.guideSeen === true,
   }
 }

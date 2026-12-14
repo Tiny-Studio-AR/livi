@@ -218,8 +218,11 @@ export const usePdfText = (path: string | null, suffix: string, dest: Dest) => {
     if (existing) return setSelected(existing.id)
     if (!span) return
     const id = newId()
-    const { x, y, size, text, family, bold, color } = span
-    open({ id, page: at, x, y, size, text, family, bold, color, replaces: index, original: span })
+    // Un texto con letras disfrazadas que no se pudo leer arranca vacío: lo que dice el
+    // archivo no es lo que se ve. Así también cuenta como sin cambios hasta que se escribe.
+    const original = span.scrambled ? { ...span, text: '' } : span
+    const { x, y, size, text, family, bold, color } = original
+    open({ id, page: at, x, y, size, text, family, bold, color, replaces: index, original })
     setSelected(id)
   }
 

@@ -52,6 +52,9 @@ or in a folder you choose, with what was done in their name (`-compressed`,
   write. What is rewritten is removed from the file, not covered up. Search the
   whole PDF, see the original page, and get a warning before saving if
   something does not fit. Use it only with documents you are allowed to change.
+- **Scanned PDFs.** Livi reads the text of pages that are only an image,
+  without the internet: search it, copy it or turn it into text.
+- **Remove watermark**, the one the PDF stores as such.
 - **Join** PDFs and images into one PDF, in the order of the list and with the
   name you choose, or **split** a PDF into one file per page.
 - **Compress** by recompressing the photos inside. Text stays sharp.

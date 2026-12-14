@@ -14,6 +14,7 @@ const span = (text: string, x: number, y: number, width = 40): Span => ({
   bold: false,
   color: [0, 0, 0],
   font: 'Helvetica',
+  scrambled: false,
 })
 
 test('el zoom pasa al escalón de al lado y no se sale de los extremos', () => {

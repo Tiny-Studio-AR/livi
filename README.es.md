@@ -52,6 +52,9 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
   un lugar vacío para escribir. Lo reescrito sale del archivo, no queda tapado.
   Buscar en todo el PDF, ver la página original y un aviso antes de guardar si
   algo no entra. Usalo solo con documentos que te corresponda modificar.
+- **PDF escaneados.** Livi lee el texto de las páginas que son solo imagen, sin
+  internet: se puede buscar, copiar o pasar a texto.
+- **Quitar marca de agua**, la que el PDF guarda como tal.
 - **Juntar** PDF e imágenes en un solo PDF, en el orden de la lista y con el
   nombre que elijas, o **separar** un PDF en un archivo por página.
 - **Comprimir** recomprimiendo las fotos de adentro. El texto queda nítido.
