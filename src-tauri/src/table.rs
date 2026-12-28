@@ -10,7 +10,7 @@ use crate::jobs::JobError;
 use crate::markdown::decode_text;
 
 /// Lo que puede separar una columna de otra, en el orden en que se prefiere si empatan.
-const SEPARATORS: [u8; 4] = [b';', b',', b'\t', b'|'];
+const SEPARATORS: [u8; 4] = *b";,\t|";
 /// Con cuánto del comienzo se decide el separador.
 const SAMPLE_ROWS: usize = 200;
 const SAMPLE_BYTES: usize = 256 * 1024;
@@ -46,12 +46,103 @@ pub struct Table {
     pub separator: u8,
 }
 
-fn reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
-    csv::ReaderBuilder::new()
-        .delimiter(separator)
-        .has_headers(false)
-        .flexible(true)
-        .from_reader(text.as_bytes())
+/// Las filas del texto. Lee como `csv`, con dos diferencias para no perder nada: una
+/// comilla que no se cierra es una letra más (no se traga las filas que siguen) y un
+/// renglón vacío es una fila vacía.
+struct Rows<'a> {
+    text: &'a str,
+    separator: u8,
+    at: usize,
+    /// Ya no hay comillas que cierren de acá en adelante.
+    literal: bool,
+}
+
+impl<'a> Rows<'a> {
+    fn new(text: &'a str, separator: u8) -> Self {
+        Self {
+            text,
+            separator,
+            at: 0,
+            literal: false,
+        }
+    }
+
+    /// Dónde cierra la comilla que abre en `at`: la que tiene después un separador o el
+    /// fin del renglón. Dos juntas son una escrita.
+    fn closing(&mut self) -> Option<usize> {
+        let bytes = self.text.as_bytes();
+        let mut at = self.at + 1;
+        while let Some(found) = bytes[at..].iter().position(|b| *b == b'"') {
+            let quote = at + found;
+            match bytes.get(quote + 1) {
+                Some(b'"') => at = quote + 2,
+                None | Some(b'\r' | b'\n') => return Some(quote),
+                Some(next) if *next == self.separator => return Some(quote),
+                Some(_) => return None,
+            }
+        }
+        self.literal = true;
+        None
+    }
+
+    fn cell(&mut self) -> std::borrow::Cow<'a, str> {
+        let bytes = self.text.as_bytes();
+        if !self.literal
+            && bytes.get(self.at) == Some(&b'"')
+            && let Some(quote) = self.closing()
+        {
+            let inside = &self.text[self.at + 1..quote];
+            self.at = quote + 1;
+            return if inside.contains('"') {
+                inside.replace("\"\"", "\"").into()
+            } else {
+                inside.into()
+            };
+        }
+        let end = bytes[self.at..]
+            .iter()
+            .position(|b| *b == self.separator || *b == b'\n' || *b == b'\r')
+            .map_or(bytes.len(), |found| self.at + found);
+        let cell = &self.text[self.at..end];
+        self.at = end;
+        cell.into()
+    }
+}
+
+impl Iterator for Rows<'_> {
+    type Item = StringRecord;
+
+    fn next(&mut self) -> Option<StringRecord> {
+        let bytes = self.text.as_bytes();
+        if self.at >= bytes.len() {
+            return None;
+        }
+        let mut row = StringRecord::new();
+        loop {
+            row.push_field(&self.cell());
+            match bytes.get(self.at) {
+                Some(b'\r') => {
+                    self.at += if bytes.get(self.at + 1) == Some(&b'\n') {
+                        2
+                    } else {
+                        1
+                    };
+                    return Some(row);
+                }
+                Some(b'\n') => {
+                    self.at += 1;
+                    return Some(row);
+                }
+                // Queda en el separador.
+                Some(_) => self.at += 1,
+                None => return Some(row),
+            }
+        }
+    }
+}
+
+fn blank(row: &StringRecord) -> bool {
+    row.iter().all(|cell| cell.trim().is_empty())
 }
 
 /// Excel puede dejar escrito el separador en la primera línea: `sep=;`.
@@ -68,8 +159,8 @@ fn declared(text: &str) -> Option<(u8, &str)> {
     }
 }
 
-/// El separador que parte más parejas las primeras filas. Una coma decimal también
-/// parte, pero deja filas de distinto largo.
+/// El separador que parte más parejas las primeras filas. La coma va última: también
+/// aparece en los decimales y en "Pérez, Ana", así que en un empate gana el otro.
 fn guess_separator(text: &str) -> u8 {
     let mut cut = text.len().min(SAMPLE_BYTES);
     while !text.is_char_boundary(cut) {
@@ -78,16 +169,18 @@ fn guess_separator(text: &str) -> u8 {
     let sample = &text[..cut];
     let mut best = (b',', 0.0f32, 0usize);
     for separator in SEPARATORS {
-        let mut lengths: Vec<usize> = reader(sample, separator)
-            .records()
+        let mut rows: Vec<StringRecord> = Rows::new(sample, separator)
+            .filter(|row| !blank(row))
             .take(SAMPLE_ROWS)
-            .filter_map(Result::ok)
-            .map(|row| row.len())
             .collect();
         // La muestra pudo cortar la última fila por la mitad.
-        if cut < text.len() && lengths.len() > 1 && lengths.len() < SAMPLE_ROWS {
-            lengths.pop();
+        if cut < text.len() && rows.len() > 1 && rows.len() < SAMPLE_ROWS {
+            rows.pop();
         }
+        if separator == b',' && only_decimals(&rows) {
+            continue;
+        }
+        let lengths: Vec<usize> = rows.iter().map(StringRecord::len).collect();
         let usual = lengths
             .iter()
             .filter(|length| **length > 1)
@@ -102,11 +195,27 @@ fn guess_separator(text: &str) -> u8 {
             continue;
         };
         let even = same as f32 / lengths.len() as f32;
-        if even > best.1 + 0.001 || ((even - best.1).abs() <= 0.001 && columns > best.2) {
+        let tie = (even - best.1).abs() <= 0.001;
+        if (even > best.1 && !tie) || (tie && separator != b',' && columns > best.2) {
             best = (separator, even, columns);
         }
     }
-    best.0
+    if best.2 == 0 { b';' } else { best.0 }
+}
+
+/// Una sola columna de importes: "Precio" arriba y "1,5" abajo. La coma no separa.
+fn only_decimals(rows: &[StringRecord]) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let [first, rest @ ..] = rows else {
+        return false;
+    };
+    first.len() == 1
+        && rest.iter().any(|row| row.len() == 2)
+        && rest.iter().all(|row| match row.len() {
+            1 => true,
+            2 => digits(row[0].trim_start_matches('-')) && digits(&row[1]),
+            _ => false,
+        })
 }
 
 /// Un número escrito con ese decimal, sus decimales y si separa los miles. `None` ante
@@ -155,35 +264,64 @@ fn looks_numeric(text: &str) -> bool {
             .all(|c| c.is_ascii_digit() || " .,-+/:$%€".contains(c))
 }
 
-/// La primera fila casi completa y sin números: la que nombra las columnas.
+fn is_year(text: &str) -> bool {
+    text.len() == 4
+        && (text.starts_with("19") || text.starts_with("20"))
+        && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// La primera fila casi completa y sin números: la que nombra las columnas. Un año
+/// también puede nombrar una, si abajo no hay otro.
 fn find_header(rows: &[StringRecord], columns: usize) -> Option<usize> {
     let needed = (columns * 3).div_ceil(5).max(1);
     let index = rows.iter().take(HEADER_WITHIN).position(|row| {
         let filled = row.iter().filter(|cell| !cell.trim().is_empty()).count();
         filled >= needed
     })?;
-    let plain = !rows[index].iter().any(|cell| looks_numeric(cell.trim()));
-    (plain && index + 1 < rows.len()).then_some(index)
+    let below = rows[index + 1..].iter().find(|row| !blank(row))?;
+    let mut named = false;
+    for (column, cell) in rows[index].iter().enumerate() {
+        let cell = cell.trim();
+        if !looks_numeric(cell) {
+            named |= !cell.is_empty();
+        } else if !is_year(cell) || is_year(below.get(column).unwrap_or("").trim()) {
+            return None;
+        }
+    }
+    named.then_some(index)
 }
 
-/// Lo que da una columna leída con un decimal: decimales y si agrupa miles.
+/// Lo que da una columna leída con un decimal: decimales y si agrupa miles. `None` si
+/// alguna celda no es un número o si juntas parecen códigos.
 fn measure(rows: &[StringRecord], column: usize, decimal: Decimal) -> Option<(u16, bool)> {
     let mut found = None;
+    let (mut fewest, mut padded, mut bare) = (u16::MAX, false, false);
     for cell in rows.iter().filter_map(|row| row.get(column)) {
         let cell = cell.trim();
         if cell.is_empty() {
             continue;
         }
-        let (_, places, grouped) = number(cell, decimal)?;
+        let (value, places, grouped) = number(cell, decimal)?;
+        if places > 0 {
+            fewest = fewest.min(places);
+            padded |= cell.ends_with('0');
+        }
+        bare |= !grouped && value.abs() >= 1000.0;
         let (most, any) = found.unwrap_or((0, false));
         found = Some((places.max(most), grouped || any));
+    }
+    let (most, grouped) = found?;
+    // "1.1" y "1.10" son dos cuentas distintas y el mismo número. Y si unos separan los
+    // miles y otros no, alguno no es una cantidad.
+    if (padded && fewest < most) || (grouped && bare) {
+        return None;
     }
     found
 }
 
 /// Qué hay en cada columna. "1.234" puede ser mil doscientos o uno con dos: si la
 /// columna no lo aclara deciden las otras, y si tampoco, queda como texto.
-fn classify(rows: &[StringRecord], columns: usize) -> Vec<Column> {
+fn classify(rows: &[StringRecord], columns: usize, separator: u8) -> Vec<Column> {
     enum Seen {
         Text,
         Plain,
@@ -209,7 +347,9 @@ fn classify(rows: &[StringRecord], columns: usize) -> Vec<Column> {
     };
     let usual = match (uses(Decimal::Comma), uses(Decimal::Dot)) {
         (true, false) => Some(Decimal::Comma),
-        (false, true) => Some(Decimal::Dot),
+        // Con punto y coma los decimales suelen ir con coma: una columna con punto puede
+        // ser de versiones, y no alcanza para decir que "1.234" es uno con dos.
+        (false, true) if separator != b';' => Some(Decimal::Dot),
         _ => None,
     };
     seen.into_iter()
@@ -248,10 +388,10 @@ impl Table {
             Some(found) => found,
             None => (guess_separator(&text), text.as_str()),
         };
-        let rows = reader(body, separator)
-            .into_records()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| JobError::Decode)?;
+        let mut rows: Vec<StringRecord> = Rows::new(body, separator).collect();
+        while rows.last().is_some_and(blank) {
+            rows.pop();
+        }
         // Un separador al final de cada fila deja una columna vacía: no se cuenta.
         let columns = rows
             .iter()
@@ -267,7 +407,7 @@ impl Table {
         }
         let header = find_header(&rows, columns);
         let first = header.map_or(0, |header| header + 1);
-        let kinds = classify(&rows[first..], columns);
+        let kinds = classify(&rows[first..], columns, separator);
         Ok(Self {
             rows,
             columns: kinds,
@@ -628,6 +768,77 @@ mod tests {
                 places: 0,
                 grouped: true
             }
+        );
+    }
+
+    #[test]
+    fn a_decimal_comma_is_never_the_separator() {
+        let bare = parse("1,5;2,5\n3,5;4,5\n");
+        assert_eq!(bare.separator, b';');
+        assert_eq!(row(&bare, 0), ["1,5", "2,5"]);
+        let single = parse("Precio\n1,5\n-2,5\n\n10\n");
+        assert_eq!(single.columns.len(), 1);
+        assert_eq!(single.cell(1, 0), "1,5");
+        assert!(matches!(single.columns[0], Column::Number { .. }));
+        // Con un título arriba, la coma sigue separando.
+        assert_eq!(parse("Título\na,b\n1,2\n").columns.len(), 2);
+    }
+
+    #[test]
+    fn years_can_name_columns() {
+        let table = parse("Producto;2024;2025\nPan;1.234,50;2.000,00\n");
+        assert_eq!(table.header, Some(0));
+        assert!(matches!(
+            table.columns[1],
+            Column::Number { grouped: true, .. }
+        ));
+        assert_eq!(parse("Pan;2024;1\nMiel;2025;2\n").header, None);
+        // Un encabezado que no se reconoce no recibe el formato de los importes.
+        let days = parse("x;1500\nPan;1.234,50\nMiel;2.000,00\n");
+        assert_eq!(days.columns[1], Column::Text);
+    }
+
+    #[test]
+    fn account_codes_do_not_become_the_same_number() {
+        let table = parse("Cuenta;Nombre\n1.1;Caja\n1.10;Banco\n1.2;Otros\n");
+        assert_eq!(table.columns[0], Column::Text);
+        // Los importes de siempre, con o sin decimales, sí son números.
+        let table = parse("a;b\nx;12\ny;12,50\nz;3,10\n");
+        assert!(matches!(table.columns[1], Column::Number { places: 2, .. }));
+    }
+
+    #[test]
+    fn a_column_of_versions_does_not_shrink_the_amounts() {
+        let table = parse("Versión;Monto\n1.5;1.234\n2.5;5.678\n");
+        assert_eq!(table.columns[1], Column::Text);
+    }
+
+    #[test]
+    fn a_quote_that_never_closes_does_not_swallow_rows() {
+        let table = parse("id\tnota\n1\t\"Hola\n2\tchau\n3\t\"foo\" bar\n4\t\"bien\"\n");
+        assert_eq!(table.rows.len(), 5);
+        assert_eq!(table.cell(1, 1), "\"Hola");
+        assert_eq!(table.cell(3, 1), "\"foo\" bar");
+        assert_eq!(table.cell(4, 1), "bien");
+        assert_eq!(parse("a;b\n1;\"5 pulgadas\n2;x\n").rows.len(), 3);
+    }
+
+    #[test]
+    fn empty_lines_keep_their_place() {
+        let table = parse("Nota\na\n\nb\n\n\n");
+        assert_eq!(table.rows.len(), 4);
+        assert_eq!(table.cell(2, 0), "");
+        assert_eq!(table.cell(3, 0), "b");
+        assert_eq!(parse("\r\n\r\na,b\r\n1,2").header, Some(2));
+    }
+
+    #[test]
+    fn one_bad_letter_does_not_change_the_encoding_of_the_rest() {
+        let mut bytes = "Año;Diseño;Niño\n1;2;".as_bytes().to_vec();
+        bytes.extend(b"\xff\n");
+        assert_eq!(
+            row(&Table::parse(&bytes).unwrap(), 0),
+            ["Año", "Diseño", "Niño"]
         );
     }
 

@@ -22,6 +22,11 @@ import {
 
 /** Alto de una fila, en píxeles. */
 const ROW = 30
+/** Lo más alto que dibuja WebView2, en píxeles de la pantalla. */
+const TALLEST = 33_000_000
+
+/** Cuántas filas se pueden recorrer: con la pantalla agrandada entran menos. */
+export const mostRows = () => Math.floor(TALLEST / (ROW * (window.devicePixelRatio || 1))) - 2
 /** Filas dibujadas de más arriba y abajo, para que mover no muestre huecos. */
 const AHEAD = 12
 

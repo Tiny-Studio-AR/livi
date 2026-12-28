@@ -159,19 +159,42 @@ fn xlsx(table: &Table, name: &str, sheet_rows: usize, stop: Stop) -> Result<Vec<
     book.save_to_buffer().map_err(failed)
 }
 
+/// Una celda escrita para que al mostrarse diga lo mismo: sin itálicas, enlaces ni
+/// etiquetas que no estaban.
+fn plain(cell: &str) -> String {
+    let link = cell.starts_with("http://") || cell.starts_with("https://");
+    let mut out = String::with_capacity(cell.len());
+    let mut letters = cell.trim().chars().peekable();
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\r' if letters.peek() == Some(&'\n') => continue,
+            '\r' | '\n' => {
+                out.push_str("<br>");
+                continue;
+            }
+            '|' => out.push('\\'),
+            '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '~' if !link => out.push('\\'),
+            '&' if !link
+                && letters
+                    .peek()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == '#') =>
+            {
+                out.push('\\');
+            }
+            _ => {}
+        }
+        out.push(letter);
+    }
+    out
+}
+
 fn markdown(table: &Table) -> String {
     let columns = table.columns.len();
     let line = |row: usize| {
         let mut out = String::from("|");
         for column in 0..columns {
-            let cell = table.cell(row, column).trim();
-            let cell = cell
-                .replace('\\', "\\\\")
-                .replace('|', "\\|")
-                .replace("\r\n", "<br>")
-                .replace(['\n', '\r'], "<br>");
             out.push(' ');
-            out.push_str(&cell);
+            out.push_str(&plain(table.cell(row, column)));
             out.push_str(" |");
         }
         out.push('\n');
@@ -182,12 +205,16 @@ fn markdown(table: &Table) -> String {
     let first = match table.header {
         Some(header) => {
             for row in &table.rows[..header] {
-                let words: Vec<&str> = row
+                let words: Vec<String> = row
                     .iter()
-                    .map(str::trim)
-                    .filter(|c| !c.is_empty())
+                    .map(plain)
+                    .filter(|cell| !cell.is_empty())
                     .collect();
                 if !words.is_empty() {
+                    // Un título que empieza con "#" o "-" no es un encabezado ni una lista.
+                    if words[0].starts_with(['#', '-', '+', '>', '=']) {
+                        out.push('\\');
+                    }
                     out.push_str(&words.join(" "));
                     out.push_str("\n\n");
                 }
@@ -227,6 +254,7 @@ const A4: (f32, f32) = (595.0, 842.0);
 const PAGE_LIMIT: f32 = 14_400.0;
 /// Más filas que estas son miles de hojas que nadie va a leer.
 const PDF_ROWS: usize = 50_000;
+const PDF_CELLS: usize = 2_000_000;
 
 /// Anchos de Helvetica, del espacio a `~`, en milésimas de cuerpo.
 #[rustfmt::skip]
@@ -373,7 +401,7 @@ fn rule(out: &mut Vec<Operation>, sheet: &Sheet, y: f32, gray: f32) {
 type Cells = Vec<Vec<Vec<u8>>>;
 
 fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
-    if table.rows.len() > PDF_ROWS {
+    if table.rows.len() > PDF_ROWS || table.rows.len() * table.columns.len() > PDF_CELLS {
         return Err(JobError::Limit);
     }
     let sheet = sheet_for(table)?;
@@ -401,7 +429,7 @@ fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
         .as_ref()
         .is_some_and(|cells| tall(cells) as f32 * LINE < (top - bottom) / 3.0);
 
-    let mut pages: Vec<Vec<Operation>> = vec![vec![Operation::new("w", vec![0.5.into()])]];
+    let mut pages = Pages::new();
     let mut y = top;
     let draw =
         |out: &mut Vec<Operation>, cells: &Cells, from: usize, to: usize, y: f32, bold: bool| {
@@ -444,19 +472,17 @@ fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
             let room = sheet.width - MARGIN * 2.0;
             for line in wrap(&words.join("  "), room, false).ok_or(JobError::Letters)? {
                 if y - LINE - PAD < bottom {
-                    pages.push(vec![Operation::new("w", vec![0.5.into()])]);
+                    pages.turn()?;
                     y = top;
                 }
-                if let Some(page) = pages.last_mut() {
-                    show(
-                        page,
-                        "F1",
-                        LETTER,
-                        MARGIN + PAD,
-                        y - PAD - LETTER * 0.8,
-                        line,
-                    );
-                }
+                show(
+                    &mut pages.open,
+                    "F1",
+                    LETTER,
+                    MARGIN + PAD,
+                    y - PAD - LETTER * 0.8,
+                    line,
+                );
                 y -= LINE + PAD;
             }
             continue;
@@ -475,11 +501,10 @@ fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
             // entraría en ninguna.
             let whole = ((top - bottom - PAD * 2.0) / LINE).floor() as usize;
             if fits < lines - done && !fresh && (lines - done <= whole / 2 || fits == 0) {
-                pages.push(vec![Operation::new("w", vec![0.5.into()])]);
+                pages.turn()?;
                 y = top;
-                if let (Some(cells), true, true, Some(page)) =
-                    (&heading, repeats, !bold, pages.last_mut())
-                {
+                if let (Some(cells), true, true) = (&heading, repeats, !bold) {
+                    let page = &mut pages.open;
                     let count = tall(cells);
                     draw(page, cells, 0, count, y, true);
                     y -= count as f32 * LINE + PAD * 2.0;
@@ -488,7 +513,7 @@ fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
                 continue;
             }
             let take = fits.max(1).min(lines - done);
-            let Some(page) = pages.last_mut() else { break };
+            let page = &mut pages.open;
             draw(page, &cells, done, done + take, y, bold);
             y -= take as f32 * LINE + PAD * 2.0;
             done += take;
@@ -498,7 +523,31 @@ fn pdf(table: &Table, stop: Stop) -> Result<Vec<u8>, JobError> {
     assemble(pages, &sheet)
 }
 
-fn assemble(pages: Vec<Vec<Operation>>, sheet: &Sheet) -> Result<Vec<u8>, JobError> {
+/// Las hojas ya escritas y la que se está dibujando. Cada una pasa a bytes al terminarla:
+/// guardar las operaciones de miles de hojas no entraría en memoria.
+struct Pages {
+    done: Vec<Vec<u8>>,
+    open: Vec<Operation>,
+}
+
+impl Pages {
+    fn new() -> Self {
+        Self {
+            done: Vec::new(),
+            open: vec![Operation::new("w", vec![0.5.into()])],
+        }
+    }
+
+    fn turn(&mut self) -> Result<(), JobError> {
+        let next = vec![Operation::new("w", vec![0.5.into()])];
+        let operations = std::mem::replace(&mut self.open, next);
+        let bytes = Content { operations }.encode();
+        self.done.push(bytes.map_err(|_| JobError::Encode)?);
+        Ok(())
+    }
+}
+
+fn assemble(mut pages: Pages, sheet: &Sheet) -> Result<Vec<u8>, JobError> {
     let mut document = Document::with_version("1.5");
     let tree = document.new_object_id();
     let mut fonts = Dictionary::new();
@@ -510,16 +559,17 @@ fn assemble(pages: Vec<Vec<Operation>>, sheet: &Sheet) -> Result<Vec<u8>, JobErr
         fonts.set(key, font);
     }
     let resources = document.add_object(dictionary! { "Font" => fonts });
-    let total = pages.len();
+    pages.turn()?;
+    let total = pages.done.len();
     let mut kids: Vec<Object> = Vec::with_capacity(total);
-    for (index, mut operations) in pages.into_iter().enumerate() {
+    for (index, mut content) in pages.done.into_iter().enumerate() {
         let mark = format!("{} / {total}", index + 1).into_bytes();
         let x = sheet.width - MARGIN - width_of(&mark, false);
-        operations.push(Operation::new("g", vec![0.4.into()]));
+        let mut operations = vec![Operation::new("g", vec![0.4.into()])];
         show(&mut operations, "F1", 8.0, x, MARGIN - 4.0, mark);
-        let content = Content { operations }
-            .encode()
-            .map_err(|_| JobError::Encode)?;
+        let foot = Content { operations }.encode();
+        content.push(b'\n');
+        content.extend(foot.map_err(|_| JobError::Encode)?);
         let content = document.add_object(Stream::new(Dictionary::new(), content));
         let page: ObjectId = document.add_object(dictionary! {
             "Type" => "Page", "Parent" => tree, "Contents" => content,
@@ -621,6 +671,18 @@ mod tests {
             "Título\n\n| Nombre | Total |\n| --- | ---: |\n| a\\|b | 1 |\n| dos<br>líneas | 2 |\n"
         );
         assert!(markdown(&parse("1;2\n3;4\n")).starts_with("|  |  |\n| ---: | ---: |\n| 1 | 2 |"));
+    }
+
+    #[test]
+    fn markdown_shows_the_same_letters_it_was_given() {
+        let table = parse(
+            "# Lista\nCorreo;Clave\nAna <ana@x.com>;2*3 __init__\nhttps://x.com/a_b;\"A&B &amp;\"\n",
+        );
+        let text = markdown(&table);
+        assert!(text.starts_with("\\# Lista\n"), "{text}");
+        assert!(text.contains("Ana \\<ana@x.com>"));
+        assert!(text.contains("2\\*3 \\_\\_init\\_\\_"));
+        assert!(text.contains("https://x.com/a_b |") && text.contains("\\&amp;"));
     }
 
     fn texts(bytes: &[u8]) -> Vec<String> {

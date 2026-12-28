@@ -7,13 +7,10 @@ import { shortcutOf } from '@/lib/shortcuts'
 import { areaOf, columnName, copyTable, findInTable, type Cell, type FoundCells } from '@/lib/table'
 import { IconButton, Spinner, Tooltip } from '@/ui/atoms'
 import { FindBar, focusFind, MenuButton } from '@/ui/molecules'
-import { TableGrid, type Selection } from '@/ui/organisms'
+import { mostRows, TableGrid, type Selection } from '@/ui/organisms'
 import { ReaderLayout } from '@/ui/templates/ReaderLayout'
 import { useTable } from './useTable'
 
-/** El navegador no dibuja algo más alto que esto: un archivo más largo se muestra hasta acá
- * y se convierte entero. */
-const SHOWN_ROWS = 1_000_000
 const FIND_LIMIT = 1000
 const none = new Set<string>()
 
@@ -42,7 +39,9 @@ export const TableView = ({ path, name, locale, busy, onBack, onConvert }: Table
   const { info, error, need, rowAt } = useTable(path)
   const first = info?.header === 0 ? 1 : 0
   const total = info ? info.rows - first : 0
-  const count = Math.min(total, SHOWN_ROWS)
+  // Un archivo más largo de lo que se puede dibujar se ve hasta ahí y se convierte entero.
+  const [most] = useState(mostRows)
+  const count = Math.min(total, most)
 
   const [selection, setSelection] = useState<Selection | null>(null)
   const area = useMemo(() => (selection ? areaOf(selection.from, selection.to) : null), [selection])
@@ -56,6 +55,7 @@ export const TableView = ({ path, name, locale, busy, onBack, onConvert }: Table
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<FoundCells | null>(null)
+  const [findFailed, setFindFailed] = useState(false)
   const [current, setCurrent] = useState(0)
 
   const goTo = useCallback(
@@ -63,27 +63,28 @@ export const TableView = ({ path, name, locale, busy, onBack, onConvert }: Table
       setCurrent(hit)
       const [row, column] = cells[hit]
       const cell = { row, column }
-      if (row < first + SHOWN_ROWS) {
+      if (row < first + most) {
         setSelection({ from: cell, to: cell })
         setJump({ cell, key: Date.now() })
       }
     },
-    [first],
+    [first, most],
   )
 
   useEffect(() => {
     const wanted = query.trim()
     setFound(null)
+    setFindFailed(false)
     if (!wanted || !ready) return
     let live = true
     const timer = setTimeout(() => {
       findInTable(path, wanted, FIND_LIMIT)
-        .catch(() => ({ cells: [], total: 0 }) as FoundCells)
         .then((result) => {
           if (!live) return
           setFound(result)
           if (result.cells.length) goTo(0, result.cells)
         })
+        .catch(() => live && setFindFailed(true))
     }, 200)
     return () => {
       live = false
@@ -200,23 +201,32 @@ export const TableView = ({ path, name, locale, busy, onBack, onConvert }: Table
 
   const status = !query.trim()
     ? ''
-    : !found
-      ? t('write.find.wait')
-      : !hits.length
-        ? t('table.find.none')
-        : t('reader.find.at', {
-            n: amount(current + 1),
-            total:
-              found.total > hits.length
-                ? `${amount(hits.length)} (${t('table.find.more', amount(found.total))})`
-                : amount(found.total),
-          })
+    : findFailed
+      ? t('table.failed')
+      : !found
+        ? t('write.find.wait')
+        : !hits.length
+          ? t('table.find.none')
+          : t('reader.find.at', {
+              n: amount(current + 1),
+              total:
+                found.total > hits.length
+                  ? `${amount(hits.length)} (${t('table.find.more', amount(found.total))})`
+                  : amount(found.total),
+            })
 
   const single = area && area.top === area.bottom && area.left === area.right
+  // La celda elegida se sigue leyendo aunque sus filas ya no estén a mano.
+  const lastRead = useRef({ at: '', text: '' })
+  const at = single ? `${area.top}:${area.left}` : ''
+  const read = single ? rowAt(area.top) : undefined
+  if (read) lastRead.current = { at, text: read[area?.left ?? 0] ?? '' }
   const picked = !area
     ? ''
     : single
-      ? (rowAt(area.top)?.[area.left] ?? '')
+      ? lastRead.current.at === at
+        ? lastRead.current.text
+        : ''
       : cellsOf(area.bottom - area.top + 1, area.right - area.left + 1)
   const about =
     info &&

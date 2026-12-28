@@ -1157,9 +1157,11 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // Desde la tabla abierta se convierte ya: el formato es lo único que había que elegir.
   const convertTable = (tableTo: TableTarget) => {
     if (!viewing || running) return
+    forget()
     const next: Settings = { ...settings, tableTo }
     setSettings(next)
-    saveSettings(next)
+    // Lo demás puede ser de "Comprimir con Livi", que no pisa lo elegido antes.
+    saveSettings({ ...loadSettings(), tableTo })
     setPickedGoal('convert')
     setRan('convert')
     setFilter('all')
