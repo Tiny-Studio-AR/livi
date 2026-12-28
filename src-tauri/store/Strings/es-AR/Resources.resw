@@ -5,6 +5,6 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Description" xml:space="preserve"><value>PDF e imágenes sin subir nada a internet</value></data>
-  <data name="FileTypes" xml:space="preserve"><value>PDF, imágenes y texto</value></data>
+  <data name="FileTypes" xml:space="preserve"><value>PDF, imágenes, texto y CSV</value></data>
   <data name="OpenInLivi" xml:space="preserve"><value>Abrir en Livi</value></data>
 </root>

@@ -41,6 +41,8 @@ usuario ("Comprimir", "Guardar"), nunca de sí misma.
   escribir encima en Arial, Times o Courier. Con el aviso de que se use solo en
   documentos que a uno le corresponda modificar.
 - Markdown: TXT y PDF con texto a `.md`.
+- CSV y TSV: verlos como tabla y pasarlos a Excel, PDF o Markdown. Sin editar
+  celdas ni fórmulas: Livi no es una planilla.
 - Clic derecho en el Explorador: declarado en el paquete de la Store y
   escrito por el instalador en la versión de GitHub.
 

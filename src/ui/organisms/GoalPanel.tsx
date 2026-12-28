@@ -10,6 +10,7 @@ import {
   presets,
   qualityRange,
   sides,
+  tableTargets,
   touches,
   type Counts,
   type Goal,
@@ -148,8 +149,10 @@ export const GoalPanel = ({
     onSettings({ ...settings, custom: { ...custom, ...next } })
   // Con imágenes y PDF a la vez, cada grupo dice de quién son sus opciones.
   const mixed = counts.image > 0 && counts.pdf > 0
-  const stepFolds = mixed ? MIXED_FOLDS : STEP_FOLDS
-  const goalFolds = mixed ? MIXED_FOLDS : GOAL_FOLDS
+  const groups = [counts.image, counts.pdf, goal === 'convert' && counts.table].filter(Boolean)
+  const crowded = groups.length > 1
+  const stepFolds = crowded ? MIXED_FOLDS : STEP_FOLDS
+  const goalFolds = crowded ? MIXED_FOLDS : GOAL_FOLDS
 
   const how = (): ReactNode => {
     switch (goal) {
@@ -281,7 +284,7 @@ export const GoalPanel = ({
           </div>
         ) : null
       case 'convert':
-        if (!counts.image && !counts.pdf) return null
+        if (!counts.image && !counts.pdf && !counts.table) return null
         return (
           <>
             {counts.image > 0 && (
@@ -311,6 +314,21 @@ export const GoalPanel = ({
                     hint: t(`hint.pdfTo.${to}`),
                   }))}
                   onValueChange={(pdfTo) => onSettings({ ...settings, pdfTo })}
+                />
+              </Group>
+            )}
+            {counts.table > 0 && (
+              <Group label={t('field.tableTo')}>
+                <ChoiceList
+                  dense={stepFolds}
+                  label={t('field.tableTo')}
+                  value={settings.tableTo}
+                  options={tableTargets.map((to) => ({
+                    value: to,
+                    label: t(`tableTo.${to}`),
+                    hint: t(`hint.tableTo.${to}`),
+                  }))}
+                  onValueChange={(tableTo) => onSettings({ ...settings, tableTo })}
                 />
               </Group>
             )}

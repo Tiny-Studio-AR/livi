@@ -503,7 +503,7 @@ fn cut(operations: Vec<Operation>, cuts: &[Cut]) -> Vec<Operation> {
 
 /// Texto en Windows-1252, la codificación de las fuentes estándar. Lo que no
 /// entra sale como `?`.
-fn win_ansi(text: &str) -> Vec<u8> {
+pub(crate) fn win_ansi(text: &str) -> Vec<u8> {
     text.chars()
         .map(|letter| match letter {
             '\t' => b' ',

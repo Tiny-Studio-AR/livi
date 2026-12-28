@@ -4,6 +4,23 @@ What changes in each version of Livi. The format follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 0.1.5 - 2026-12-28
+
+### Tables
+
+- CSV and TSV files open as a table, with the separator and the encoding worked
+  out from the file. Search, select cells and copy them to paste into Excel.
+- Change format turns a CSV into Excel, PDF or Markdown. A column becomes
+  numbers only when every value is one beyond doubt: leading zeros, phone
+  numbers and long account numbers stay as text.
+- What a format cannot hold is reported, never cut.
+
+### The app
+
+- The result of converting a single file says its name.
+- The hint about turning a PDF into text no longer says scanned PDFs give no
+  text: they do since 0.1.4.
+
 ## 0.1.4 - 2026-12-14
 
 ### PDF

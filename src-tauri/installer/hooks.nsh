@@ -51,6 +51,8 @@
   !insertmacro LIVI_COMPRESS ".tiff"
   !insertmacro LIVI_OPEN_WITH ".txt"
   !insertmacro LIVI_OPEN_WITH ".md"
+  !insertmacro LIVI_OPEN_WITH ".csv"
+  !insertmacro LIVI_OPEN_WITH ".tsv"
   Pop $R9
 !macroend
 

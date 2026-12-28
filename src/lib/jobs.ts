@@ -15,6 +15,9 @@ export type JobError =
   | 'locked'
   | 'notext'
   | 'nomark'
+  | 'empty'
+  | 'limit'
+  | 'letters'
 
 export type JobProgress = {
   jobId: number
@@ -82,6 +85,12 @@ export const toMarkdown =
   (suffix: string, dest: Dest): JobStart =>
   (jobId, paths) =>
     invoke('to_markdown', { jobId, paths, suffix, dest })
+
+/** Cada CSV o TSV a Excel, PDF o Markdown. */
+export const convertTables =
+  (target: 'xlsx' | 'pdf' | 'markdown', suffix: string, dest: Dest): JobStart =>
+  (jobId, paths) =>
+    invoke('convert_tables', { jobId, paths, target, suffix, dest })
 
 /** PDF e imágenes en un solo PDF, en el orden recibido. Cada imagen ocupa una página.
  * Con `name` el PDF lleva ese nombre en vez del nombre del primer archivo. */

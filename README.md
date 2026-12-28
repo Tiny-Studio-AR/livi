@@ -63,7 +63,15 @@ or in a folder you choose, with what was done in their name (`-compressed`,
 **Text**
 
 - **PDF or TXT to Markdown,** with headings, lists and paragraphs. Two-column
-  pages come out in reading order. A scanned PDF has no text to read.
+  pages come out in reading order. If the PDF is scanned, Livi reads the image.
+
+**Tables (CSV)**
+
+- **View.** Double-click a CSV or TSV and it opens as a table, with every value
+  in its column and the accents right. Search, select cells and copy them to
+  paste into Excel, with hundreds of thousands of rows too.
+- **Turn it into Excel, PDF or Markdown.** Codes with leading zeros, phone
+  numbers and long numbers stay as they are.
 
 **Everywhere**
 

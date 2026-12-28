@@ -11,6 +11,8 @@ mod pdf;
 mod pdf_text;
 mod preview;
 mod store;
+mod table;
+mod table_out;
 mod watermark;
 mod winimage;
 
@@ -53,6 +55,7 @@ pub fn run() {
             &args, &cwd,
         )))
         .manage(jobs::Cancelled::default())
+        .manage(table::Opened::default())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 fit(&window);
@@ -72,10 +75,16 @@ pub fn run() {
             jobs::pdf_ocr,
             jobs::write_pdf_text,
             jobs::to_markdown,
+            jobs::convert_tables,
             jobs::cancel_job,
             preview::pdf_pages,
             preview::pdf_thumbnail,
             preview::pdf_thumbnails,
+            table::open_table,
+            table::table_rows,
+            table::find_in_table,
+            table::copy_table,
+            table::close_table,
             launch::launch_files,
             store::distribution,
         ])

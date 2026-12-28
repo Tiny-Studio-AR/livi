@@ -63,7 +63,15 @@ original, o en la carpeta que elijas, con lo que se le hizo en el nombre
 **Texto**
 
 - **PDF o TXT a Markdown,** con títulos, listas y párrafos. Las páginas en dos
-  columnas salen en orden de lectura. Un PDF escaneado no tiene texto que leer.
+  columnas salen en orden de lectura. Si el PDF es escaneado, Livi lee la imagen.
+
+**Tablas (CSV)**
+
+- **Ver.** Doble clic en un CSV o TSV y se abre como tabla, con cada dato en su
+  columna y los acentos bien. Buscar, elegir celdas y copiarlas para pegar en
+  Excel, también con cientos de miles de filas.
+- **Pasar a Excel, PDF o Markdown.** Los códigos con ceros adelante, los
+  teléfonos y los números largos quedan como están.
 
 **En todo**
 

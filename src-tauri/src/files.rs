@@ -9,6 +9,8 @@ pub enum FileKind {
     Image,
     Pdf,
     Text,
+    /// Filas y columnas en texto: CSV y TSV.
+    Table,
 }
 
 pub fn kind_of(path: &Path) -> Option<FileKind> {
@@ -18,6 +20,7 @@ pub fn kind_of(path: &Path) -> Option<FileKind> {
         | "gif" | "tif" | "tiff" => Some(FileKind::Image),
         "pdf" => Some(FileKind::Pdf),
         "txt" | "md" => Some(FileKind::Text),
+        "csv" | "tsv" => Some(FileKind::Table),
         _ => None,
     }
 }
@@ -132,6 +135,7 @@ mod tests {
         assert_eq!(kind_of(Path::new("IMG_0042.HEIC")), Some(FileKind::Image));
         assert_eq!(kind_of(Path::new("informe.pdf")), Some(FileKind::Pdf));
         assert_eq!(kind_of(Path::new("notas.txt")), Some(FileKind::Text));
+        assert_eq!(kind_of(Path::new("ventas.CSV")), Some(FileKind::Table));
         assert_eq!(kind_of(Path::new("planilla.xlsx")), None);
         assert_eq!(kind_of(Path::new("sin_extension")), None);
     }

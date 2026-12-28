@@ -13,6 +13,9 @@ export type ImageTarget = ImageFormat | 'pdf'
 /** A qué pasa un PDF: sus páginas como imágenes, su texto, o un PDF por página. */
 export type PdfTarget = 'jpg' | 'png' | 'markdown' | 'split'
 
+/** A qué pasa una tabla (CSV, TSV). */
+export type TableTarget = 'xlsx' | 'pdf' | 'markdown'
+
 export const sides = [800, 1280, 1920, 3840] as const
 
 export type Side = (typeof sides)[number]
@@ -26,6 +29,7 @@ export type Settings = {
   /** A qué pasan las imágenes al cambiar formato. */
   format: ImageTarget
   pdfTo: PdfTarget
+  tableTo: TableTarget
   side: Side | 'custom'
   /** El lado más largo cuando el tamaño es `custom`. */
   customSide: number
@@ -37,6 +41,7 @@ export const defaultSettings: Settings = {
   custom: { format: null, quality: 80, maxSide: null },
   format: 'jpg',
   pdfTo: 'jpg',
+  tableTo: 'xlsx',
   side: 1920,
   customSide: 1600,
 }
@@ -55,6 +60,8 @@ export const formats: ImageFormat[] = ['jpg', 'png', 'webp', 'avif']
 export const imageTargets: ImageTarget[] = ['jpg', 'png', 'pdf', 'webp', 'avif']
 
 export const pdfTargets: PdfTarget[] = ['jpg', 'png', 'markdown', 'split']
+
+export const tableTargets: TableTarget[] = ['xlsx', 'pdf', 'markdown']
 
 export const compressPresets: Record<Exclude<CompressPreset, 'custom'>, ImageOptions> = {
   whatsapp: { format: 'jpg', quality: 75, maxSide: 1600 },
@@ -93,6 +100,7 @@ export const restore = (saved: unknown): Settings => {
     },
     format: pick(raw.format, imageTargets, defaultSettings.format),
     pdfTo: pick(raw.pdfTo, pdfTargets, defaultSettings.pdfTo),
+    tableTo: pick(raw.tableTo, tableTargets, defaultSettings.tableTo),
     side: pick(raw.side, [...sides, 'custom' as const], defaultSettings.side),
     customSide: within(raw.customSide, sideRange) ? raw.customSide : defaultSettings.customSide,
   }
@@ -114,7 +122,7 @@ export const fallbackFormat = (name: string): ImageFormat =>
   /\.hei[cf]$/i.test(name) ? 'jpg' : 'png'
 
 /** Los tipos de archivo, en el orden en que se nombran. */
-export const fileKinds: FileKind[] = ['image', 'pdf', 'text']
+export const fileKinds: FileKind[] = ['image', 'pdf', 'text', 'table']
 
 /** Cuántos archivos hay de cada tipo. */
 export type Counts = Record<FileKind, number>
@@ -124,7 +132,7 @@ const order: Goal[] = ['shrink', 'join', 'convert', 'resize', 'pages', 'write', 
 const kindsOf: Record<Goal, FileKind[]> = {
   shrink: ['image', 'pdf'],
   join: ['image', 'pdf'],
-  convert: ['image', 'pdf', 'text'],
+  convert: ['image', 'pdf', 'text', 'table'],
   resize: ['image'],
   pages: ['pdf'],
   write: ['pdf'],

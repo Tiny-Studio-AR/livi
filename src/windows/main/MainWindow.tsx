@@ -28,6 +28,7 @@ import {
   type Counts,
   type Goal,
   type Settings,
+  type TableTarget,
 } from '@/lib/goals'
 import { stepsFor } from '@/lib/goalSteps'
 import { useT, type Lang } from '@/lib/i18n'
@@ -55,6 +56,7 @@ import {
 } from '@/ui/organisms'
 import { AppLayout } from '@/ui/templates/AppLayout'
 import { ReaderView } from './ReaderView'
+import { TableView } from './TableView'
 import { useFileQueue } from './useFileQueue'
 import { usePdfPages } from './usePdfPages'
 import { DEFAULT_SIZE, sizeRange, usePdfText, type BoxStyle } from './usePdfText'
@@ -76,6 +78,8 @@ const extensions = [
   'tiff',
   'txt',
   'md',
+  'csv',
+  'tsv',
 ]
 
 /** Con varios archivos elegidos, el Explorador puede mandarlos de a uno: se espera
@@ -85,7 +89,15 @@ const ARRIVAL_PAUSE = 400
 /** Por debajo de este ahorro se sugiere una opción que achique más. */
 const SMALL_SAVING = 0.1
 
+const isTable = (path: string) => /\.[ct]sv$/i.test(path)
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
+/** Cuántos archivos de cada tipo, contados con `count`. */
+const countsBy = (count: (kind: FileKind) => number): Counts => ({
+  image: count('image'),
+  pdf: count('pdf'),
+  text: count('text'),
+  table: count('table'),
+})
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
 
 /** Los colores del texto nuevo: los de una birome y el de corregir. */
@@ -140,7 +152,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // El PDF elegido en cada modo: Editar páginas y Editar texto no se pisan.
   const [pickedPdf, setPickedPdf] = useState<string | null>(null)
   const [pickedText, setPickedText] = useState<string | null>(null)
-  /** El PDF abierto para leer: ocupa toda la ventana. */
+  /** El PDF o la tabla que se abrió para leer: ocupa toda la ventana. */
   const [viewing, setViewing] = useState<string | null>(null)
   // El PDF cuyas páginas se abrieron: sigue cargado al pasar por otro objetivo.
   const [openedPdf, setOpenedPdf] = useState<string | null>(null)
@@ -232,9 +244,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const receive = useCallback(
     async (launch: Launch) => {
       await take(launch.files)
-      // Un PDF solo, con doble clic o Abrir con: se abre para leerlo.
-      if (!launch.compress && launch.files.length === 1 && /\.pdf$/i.test(launch.files[0])) {
-        setViewing(launch.files[0])
+      // Un PDF o una tabla, con doble clic o Abrir con: se abre para leerlo.
+      const [only] = launch.files
+      if (
+        !launch.compress &&
+        launch.files.length === 1 &&
+        (/\.pdf$/i.test(only) || isTable(only))
+      ) {
+        setViewing(only)
         return
       }
       if (!launch.compress || !launch.files.length) return
@@ -272,7 +289,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   // Lo que se puede hacer sale de toda la lista: el filtro no cambia el objetivo.
   const allOf = (kind: FileKind) => files.filter((file) => file.kind === kind).length
   const kinds = fileKinds.filter((kind) => allOf(kind) > 0)
-  const goals = goalsFor({ image: allOf('image'), pdf: allOf('pdf'), text: allOf('text') })
+  const goals = goalsFor(countsBy(allOf))
   const goal = pickedGoal && goals.includes(pickedGoal) ? pickedGoal : (goals[0] ?? null)
   const editing = goal === 'pages'
   const writing = goal === 'write'
@@ -286,14 +303,14 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
   const shown = scope === 'all' ? files : files.filter((file) => file.kind === scope)
 
   const count = (kind: FileKind) => shown.filter((file) => file.kind === kind).length
-  const counts: Counts = { image: count('image'), pdf: count('pdf'), text: count('text') }
+  const counts = countsBy(count)
   // Lo que salió de una tarea y después se abrió no cuenta como pendiente.
-  const madeHere = new Set(files.flatMap((file) => file.outputPath ?? []))
+  const made = new Set(files.flatMap((file) => file.outputPath ?? []))
   // Lo que el objetivo toca y quedó sin hacer: llegó después de un resultado o la tarea
   // se canceló antes. Se hace solo eso, sin repetir lo que ya está guardado.
   const waiting =
     goal && !editing && !writing && goal !== 'join'
-      ? shown.filter((file) => touches(goal, file.kind) && !file.status && !madeHere.has(file.path))
+      ? shown.filter((file) => touches(goal, file.kind) && !file.status && !made.has(file.path))
       : []
   const rest = !running && waiting.length > 0 && files.some((file) => file.status)
   const left = (kind: FileKind) => waiting.filter((file) => file.kind === kind).length
@@ -396,12 +413,16 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
         return t('result.merged', baseName(firstOutput ?? ''))
       case 'unmark':
         if (!firstOutput) return t('error.nomark')
-        if (files.filter((file) => file.outputPath).length === 1) {
+        if (made.size === 1) {
           return t('result.savedAs', baseName(firstOutput))
         }
         return folder ? t('result.convertedIn', folder) : t('result.converted')
       case 'convert':
         if (!firstOutput) return t('result.none.markdown')
+        // Un solo archivo nuevo se nombra; las páginas de un PDF van en una carpeta.
+        if (made.size === 1 && /\.\w+$/.test(baseName(firstOutput))) {
+          return t('result.savedAs', baseName(firstOutput))
+        }
         return folder ? t('result.convertedIn', folder) : t('result.converted')
       case 'shrink':
         // Nada se guardó: se dice, y si hay otra opción para probar, cuál.
@@ -1133,6 +1154,21 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
     </>
   )
 
+  // Desde la tabla abierta se convierte ya: el formato es lo único que había que elegir.
+  const convertTable = (tableTo: TableTarget) => {
+    if (!viewing || running) return
+    forget()
+    const next: Settings = { ...settings, tableTo }
+    setSettings(next)
+    // Lo demás puede ser de "Comprimir con Livi", que no pisa lo elegido antes.
+    saveSettings({ ...loadSettings(), tableTo })
+    setPickedGoal('convert')
+    setRan('convert')
+    setFilter('all')
+    queue.run(stepsFor('convert', next, t, prefs.dest), new Set([viewing]))
+    setViewing(null)
+  }
+
   // Del visor a una herramienta, con ese PDF. Si había otro con cambios sin guardar,
   // se pregunta antes de dejarlo.
   const openTool = (next: Goal) => {
@@ -1253,6 +1289,19 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
 
   if (welcome === null) return <div className="h-full bg-canvas" />
   if (welcome) return <Welcome prefs={prefs} onPrefs={onPrefs} onDone={leaveWelcome} />
+  if (viewing && isTable(viewing)) {
+    return (
+      <TableView
+        key={viewing}
+        path={viewing}
+        name={baseName(viewing)}
+        locale={locale}
+        busy={running}
+        onBack={() => setViewing(null)}
+        onConvert={convertTable}
+      />
+    )
+  }
   if (viewing) {
     return (
       <ReaderView
@@ -1415,9 +1464,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               goals={goals}
               goal={goal}
               counts={counts}
-              rest={
-                rest ? { image: left('image'), pdf: left('pdf'), text: left('text') } : undefined
-              }
+              rest={rest ? countsBy(left) : undefined}
               settings={settings}
               folder={folder}
               join={{
@@ -1524,7 +1571,7 @@ export const MainWindow = ({ lang, prefs, onPrefs }: MainWindowProps) => {
               active={(kind) => goal !== null && touches(goal, kind)}
               plan={(file) =>
                 // Lo que salió de una tarea no se vuelve a hacer: no lleva plan.
-                madeHere.has(file.path)
+                made.has(file.path)
                   ? undefined
                   : // Lo que se haga con este PDF no lleva lo que todavía no se guardó.
                     (unsavedPages && file.path === edited?.path) ||

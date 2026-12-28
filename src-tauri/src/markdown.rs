@@ -827,7 +827,18 @@ pub fn decode_text(bytes: &[u8]) -> String {
     }
     match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
-        Err(_) => encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned(),
+        Err(_) => {
+            // Con más letras bien que mal, es UTF-8 con algún byte roto.
+            let (mut good, mut bad) = (0usize, 0usize);
+            for chunk in bytes.utf8_chunks() {
+                good += chunk.valid().chars().filter(|c| !c.is_ascii()).count();
+                bad += usize::from(!chunk.invalid().is_empty());
+            }
+            if good > bad {
+                return String::from_utf8_lossy(bytes).into_owned();
+            }
+            encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned()
+        }
     }
 }
 
