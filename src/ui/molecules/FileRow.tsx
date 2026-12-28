@@ -9,6 +9,7 @@ import {
   GripVertical,
   Image,
   RotateCw,
+  Table,
   Type,
   X,
 } from 'lucide-react'
@@ -24,6 +25,7 @@ const icons: Record<FileKind, typeof FileText> = {
   image: Image,
   pdf: FileText,
   text: Type,
+  table: Table,
 }
 
 /** Por qué no se guardó nada, según el tipo de archivo. */
@@ -31,6 +33,7 @@ const unchangedKey = {
   image: 'result.unchanged',
   pdf: 'result.pdfUnchanged',
   text: 'result.alreadyMarkdown',
+  table: 'result.unchanged',
 } as const
 
 /** Un nombre largo se corta antes de la extensión, que queda siempre a la vista. */
@@ -75,7 +78,7 @@ type FileRowProps = {
   order?: number | null
   drag?: RowDrag
   onReveal?: () => void
-  /** Abrir el PDF para leerlo; sin esto, la fila no lo ofrece. */
+  /** Abrir el archivo para leerlo; sin esto, la fila no lo ofrece. */
   onView?: () => void
   /** Volver a intentar con este archivo, después de un error. */
   onRetry?: () => void
@@ -205,8 +208,8 @@ export const FileRow = ({
       </span>
       <span className="flex w-24 shrink-0 justify-end">
         {onView && (
-          <Tooltip content={t('reader.view')} side="left">
-            <IconButton label={t('reader.view')} onClick={onView}>
+          <Tooltip content={t(kind === 'table' ? 'table.view' : 'reader.view')} side="left">
+            <IconButton label={t(kind === 'table' ? 'table.view' : 'reader.view')} onClick={onView}>
               <Eye />
             </IconButton>
           </Tooltip>

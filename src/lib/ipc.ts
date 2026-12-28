@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 
-export type FileKind = 'image' | 'pdf' | 'text'
+export type FileKind = 'image' | 'pdf' | 'text' | 'table'
 
 export type FileInfo = {
   path: string

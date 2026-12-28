@@ -18,11 +18,12 @@ use crate::images::{Format, ImageOptions};
 use crate::jobs::{self, JobError, PdfOperation, Saved};
 use crate::pdf::{self, PageEdit};
 use crate::pdf_text::{self, Family, TextEdit};
+use crate::table_out::Target;
 
 /// Las versiones del protocolo que se hablan, de la más nueva a la más vieja.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Livi works on PDF, image and text files on this computer. \
+const INSTRUCTIONS: &str = "Livi works on PDF, image, text and CSV files on this computer. \
 Pass absolute paths. Every tool writes new files and never changes the originals: \
 new files go next to each original, or into `dest` when given, with what was done in \
 their name. Tools return paths and sizes, not file contents.";
@@ -149,7 +150,7 @@ fn tools() -> Value {
         {
             "name": "list_files",
             "title": "List files",
-            "description": "Says which of the given files Livi can open, their kind (image, pdf or text), their size in bytes and, for a PDF, how many pages it has. A folder gives the files inside it.",
+            "description": "Says which of the given files Livi can open, their kind (image, pdf, text or table), their size in bytes and, for a PDF, how many pages it has. A folder gives the files inside it.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "paths": paths },
@@ -178,13 +179,14 @@ fn tools() -> Value {
         {
             "name": "convert_files",
             "title": "Change format",
-            "description": "Converts images to another image format or to a one-page PDF each, PDFs to page images, to Markdown text or to one PDF per page, and text files to Markdown. A scanned PDF has no text to extract.",
+            "description": "Converts images to another image format or to a one-page PDF each, PDFs to page images, to Markdown text or to one PDF per page, text files to Markdown, and CSV or TSV tables to Excel, PDF or Markdown. The text of a scanned PDF is read with the recognition built into Windows.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "paths": paths,
                     "images_to": { "type": "string", "enum": ["jpg", "png", "webp", "avif", "pdf"], "description": "Target for the images. Default jpg." },
                     "pdf_to": { "type": "string", "enum": ["jpg", "png", "markdown", "split"], "description": "Target for the PDFs: page images in a new folder (jpg, png), a .md file (markdown) or one PDF per page in a new folder (split). Default markdown." },
+                    "tables_to": { "type": "string", "enum": ["xlsx", "pdf", "markdown"], "description": "Target for the CSV and TSV files. Default xlsx." },
                     "dest": dest
                 },
                 "required": ["paths"]
@@ -346,6 +348,11 @@ fn explain(error: JobError) -> &'static str {
         JobError::Locked => "The PDF has a password. It needs a copy without one.",
         JobError::NoText => "The PDF has no text: it looks scanned.",
         JobError::NoMark => "The PDF has no watermark that can be removed.",
+        JobError::Empty => "The file is empty.",
+        JobError::Limit => "The table does not fit in that format. Try another one.",
+        JobError::Letters => {
+            "The table has letters the PDF cannot write, such as emoji. Convert it to xlsx instead."
+        }
         JobError::Cancelled => "Cancelled.",
     }
 }
@@ -467,7 +474,7 @@ fn compress_files(arguments: Value, names: &Names) -> Result<Value, String> {
             let compress = PdfOperation::Compress { level };
             jobs::pdf_one(path, compress, names.shrink, dest, &|| false)
         }
-        FileKind::Text => Err(JobError::Unsupported),
+        FileKind::Text | FileKind::Table => Err(JobError::Unsupported),
     }))
 }
 
@@ -495,6 +502,7 @@ struct Convert {
     paths: Vec<String>,
     images_to: Option<ImageTarget>,
     pdf_to: Option<PdfTarget>,
+    tables_to: Option<Target>,
     dest: Option<String>,
 }
 
@@ -504,6 +512,7 @@ fn convert_files(arguments: Value, names: &Names) -> Result<Value, String> {
     let dest = folder(&dest)?;
     let images_to = asked.images_to.unwrap_or(ImageTarget::Jpg);
     let pdf_to = asked.pdf_to.unwrap_or(PdfTarget::Markdown);
+    let tables_to = asked.tables_to.unwrap_or(Target::Xlsx);
     let image = |path: &str, format: Format| {
         let options = ImageOptions {
             format: Some(format),
@@ -532,6 +541,9 @@ fn convert_files(arguments: Value, names: &Names) -> Result<Value, String> {
             }
             (FileKind::Pdf, _, PdfTarget::Markdown) | (FileKind::Text, _, _) => {
                 jobs::markdown_one(path, names.convert, dest)
+            }
+            (FileKind::Table, _, _) => {
+                jobs::table_one(path, tables_to, names.convert, dest, &|| false)
             }
         }
     }))

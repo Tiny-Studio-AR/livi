@@ -5,12 +5,12 @@ import { Button } from '@/ui/atoms'
 
 type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void }
 
-type MenuButtonProps = { label: string; items: MenuItem[] }
+type MenuButtonProps = { label: string; items: MenuItem[]; disabled?: boolean }
 
 /** Un botón que abre una lista de acciones. */
-export const MenuButton = ({ label, items }: MenuButtonProps) => (
+export const MenuButton = ({ label, items, disabled }: MenuButtonProps) => (
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger asChild>
+    <DropdownMenu.Trigger asChild disabled={disabled}>
       <Button variant="secondary" className="pr-2">
         {label}
         <ChevronDown className="size-4 text-text-muted" />

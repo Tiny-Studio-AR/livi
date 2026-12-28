@@ -15,6 +15,8 @@ use crate::images::{self, Format, ImageOptions};
 use crate::markdown;
 use crate::pdf::{self, PageEdit, Turn};
 use crate::pdf_text::{self, PageText, TextEdit};
+use crate::table::Table;
+use crate::table_out::{self, Target};
 
 pub const PROGRESS_EVENT: &str = "job-progress";
 /// El nombre que llevan los archivos nuevos cuando la ventana no manda uno.
@@ -53,6 +55,12 @@ pub enum JobError {
     NoText,
     /// PDF sin marca de agua que se pueda quitar.
     NoMark,
+    /// El archivo no tiene nada adentro.
+    Empty,
+    /// No entra en el formato pedido: más filas, columnas o letras de las que admite.
+    Limit,
+    /// Letras que un PDF hecho por Livi no puede escribir (emojis, chino, árabe).
+    Letters,
     /// Se canceló a mitad de un archivo. No llega a la ventana: ese archivo vuelve a quedar sin resultado.
     #[serde(skip)]
     Cancelled,
@@ -674,6 +682,48 @@ pub async fn write_pdf_text(
     })
     .await
     .map_err(|_| JobError::Write)?
+}
+
+/// Un CSV o TSV a Excel, PDF o Markdown.
+pub(crate) fn table_one(
+    path: &str,
+    target: Target,
+    suffix: &str,
+    dest: Option<&Path>,
+    stop: Stop,
+) -> Result<Option<Saved>, JobError> {
+    let input = fs::read(path).map_err(|_| JobError::Read)?;
+    let table = Table::parse(&input)?;
+    let name = Path::new(path).file_stem().unwrap_or_default();
+    let out = table_out::write(&table, target, &name.to_string_lossy(), stop)?;
+    let beside = place(Path::new(path), dest);
+    Ok(Some(Saved {
+        path: save_beside(&beside, suffix, target.extension(), &out)?,
+        bytes: None,
+    }))
+}
+
+#[tauri::command]
+pub async fn convert_tables(
+    app: AppHandle,
+    job_id: u32,
+    paths: Vec<String>,
+    target: Target,
+    suffix: String,
+    dest: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let suffix = suffix_of(&suffix);
+        let dest = match ready_dest(&dest) {
+            Ok(dest) => dest,
+            Err(error) => return fail_all(&app, job_id, &paths, error),
+        };
+        run_each(&app, job_id, &paths, |path, stop| {
+            table_one(path, target, &suffix, dest, stop)
+        });
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// PDF o texto a Markdown. Un `.md` ya está en Markdown.

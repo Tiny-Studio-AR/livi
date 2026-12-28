@@ -3,6 +3,7 @@ import { compressOptions, sideOf } from '@/lib/goals'
 import type { Translate } from '@/lib/i18n'
 import type { FileKind } from '@/lib/ipc'
 import {
+  convertTables,
   imagesToPdfs,
   joinFiles,
   processImages,
@@ -58,6 +59,7 @@ export const stepsFor = (
         [['image'], images],
         [['pdf'], pdfConvert(settings.pdfTo, t, dest)],
         [['text'], toMarkdown(name, dest)],
+        [['table'], convertTables(settings.tableTo, name, dest)],
       ]
     }
     case 'unmark':

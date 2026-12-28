@@ -55,6 +55,7 @@ export const rowPlan = (
       if (kind === 'text') {
         return t(/\.md$/i.test(name) ? 'result.alreadyMarkdown' : 'plan.convert.text')
       }
+      if (kind === 'table') return t(`plan.table.${settings.tableTo}`)
       if (settings.pdfTo === 'markdown') return t('plan.convert.text')
       return settings.pdfTo === 'split'
         ? t('plan.convert.split')

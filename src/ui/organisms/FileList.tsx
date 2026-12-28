@@ -33,7 +33,7 @@ type FileListProps = {
   numbered?: boolean
   onMove: (from: string, to: string) => void
   onReveal: (path: string) => void
-  /** Abrir un PDF para leerlo. */
+  /** Abrir un PDF o una tabla para leerlos. */
   onView?: (path: string) => void
   /** Volver a intentar con un archivo que falló; sin esto, la fila no lo ofrece. */
   onRetry?: (path: string) => void
@@ -112,7 +112,11 @@ const SortableFile = ({
           : undefined
       }
       onReveal={outputPath ? () => onReveal(outputPath) : undefined}
-      onView={onView && file.kind === 'pdf' ? () => onView(file.path) : undefined}
+      onView={
+        onView && (file.kind === 'pdf' || file.kind === 'table')
+          ? () => onView(file.path)
+          : undefined
+      }
       onRetry={onRetry ? () => onRetry(file.path) : undefined}
       onRemove={() => onRemove(file.path)}
     />

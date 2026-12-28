@@ -64,6 +64,8 @@
               <uap:FileType>.tiff</uap:FileType>
               <uap:FileType>.txt</uap:FileType>
               <uap:FileType>.md</uap:FileType>
+              <uap:FileType>.csv</uap:FileType>
+              <uap:FileType>.tsv</uap:FileType>
             </uap:SupportedFileTypes>
           </uap3:FileTypeAssociation>
         </uap:Extension>

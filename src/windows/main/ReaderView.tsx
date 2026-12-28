@@ -1,20 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  Printer,
-  Search,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react'
+import { ArrowLeft, Printer, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Goal } from '@/lib/goals'
 import { useT } from '@/lib/i18n'
 import { stepZoom, type ReaderZoom } from '@/lib/reader'
 import { shortcutOf } from '@/lib/shortcuts'
-import { IconButton, Spinner, TextField, Tooltip } from '@/ui/atoms'
-import { MenuButton, PrintSheet } from '@/ui/molecules'
+import { IconButton, Spinner, Tooltip } from '@/ui/atoms'
+import { FindBar, focusFind, MenuButton, PrintSheet } from '@/ui/molecules'
 import { PdfReader } from '@/ui/organisms'
 import { ReaderLayout } from '@/ui/templates/ReaderLayout'
 import { usePdfReader, type Found } from './usePdfReader'
@@ -105,11 +96,7 @@ export const ReaderView = ({ path, name, onBack, onTool }: ReaderViewProps) => {
   }
   const openFind = () => {
     setFinding(true)
-    requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLInputElement>('[data-reader-find]')
-      field?.focus()
-      field?.select()
-    })
+    focusFind()
   }
   const closeFind = () => {
     setFinding(false)
@@ -329,54 +316,15 @@ export const ReaderView = ({ path, name, onBack, onTool }: ReaderViewProps) => {
             })
 
   const findBar = finding && (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-sidebar px-3">
-      <TextField
-        data-reader-find
-        type="search"
-        icon={<Search />}
-        label={t('reader.find')}
-        placeholder={t('reader.find')}
-        value={query}
-        onValueChange={setQuery}
-        className="w-72"
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            step(event.shiftKey ? -1 : 1)
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            closeFind()
-          }
-        }}
-      />
-      <Tooltip content={t('reader.find.previous')}>
-        <IconButton
-          label={t('reader.find.previous')}
-          onClick={() => step(-1)}
-          disabled={hits.length < 2}
-        >
-          <ChevronUp />
-        </IconButton>
-      </Tooltip>
-      <Tooltip content={t('reader.find.next')}>
-        <IconButton
-          label={t('reader.find.next')}
-          onClick={() => step(1)}
-          disabled={hits.length < 2}
-        >
-          <ChevronDown />
-        </IconButton>
-      </Tooltip>
-      <p role="status" className="m-0 min-w-0 truncate pl-1 text-[13px] text-text-soft">
-        {status}
-      </p>
-      <Tooltip content={t('reader.find.close')}>
-        <IconButton label={t('reader.find.close')} onClick={closeFind} className="ml-auto">
-          <X />
-        </IconButton>
-      </Tooltip>
-    </div>
+    <FindBar
+      label={t('reader.find')}
+      query={query}
+      status={status}
+      many={hits.length > 1}
+      onQuery={setQuery}
+      onStep={step}
+      onClose={closeFind}
+    />
   )
 
   return (

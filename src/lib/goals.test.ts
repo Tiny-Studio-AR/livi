@@ -13,7 +13,12 @@ import {
   touches,
 } from './goals.ts'
 
-const counts = (image: number, pdf: number, text: number) => ({ image, pdf, text })
+const counts = (image: number, pdf: number, text: number, table = 0) => ({
+  image,
+  pdf,
+  text,
+  table,
+})
 
 test('con un PDF solo, lo primero que se ofrece es comprimir', () => {
   assert.deepEqual(goalsFor(counts(0, 1, 0)), [
@@ -29,6 +34,7 @@ test('con un PDF solo, lo primero que se ofrece es comprimir', () => {
 test('cada lista ofrece solo lo que se puede hacer con ella', () => {
   assert.deepEqual(goalsFor(counts(2, 0, 0)), ['shrink', 'join', 'convert', 'resize'])
   assert.deepEqual(goalsFor(counts(0, 0, 1)), ['convert'])
+  assert.deepEqual(goalsFor(counts(0, 0, 0, 1)), ['convert'])
   assert.deepEqual(goalsFor(counts(0, 0, 0)), [])
 })
 
